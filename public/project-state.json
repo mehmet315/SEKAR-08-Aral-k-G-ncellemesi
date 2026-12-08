@@ -1,0 +1,1733 @@
+{
+  "version": 1,
+  "updatedAt": 1796735547542,
+  "savedToGithubAt": null,
+  "globalVoiceId": "env",
+  "ttsModel": "eleven_multilingual_v2",
+  "globalTtsSpeed": 1,
+  "playbackSpeed": 1,
+  "backgroundPreset": "stone-wall",
+  "animationSettings": {
+    "backgroundPreset": "stone-wall",
+    "showSubtitles": false,
+    "highContrastPreview": true,
+    "draftVoiceMode": false,
+    "episodeNumber": "1"
+  },
+  "sceneOrder": [
+    "scene-1",
+    "scene-2",
+    "scene-3",
+    "scene-4",
+    "scene-5",
+    "scene-6",
+    "scene-7",
+    "scene-8",
+    "scene-9",
+    "scene-10"
+  ],
+  "timingOffsets": {
+    "sceneOffsetsSec": {
+      "scene-1": -15.031
+    },
+    "segmentOffsetsSec": {
+      "scene-1::seg-0": -2.646,
+      "scene-1::seg-1": 0.083,
+      "scene-1::seg-5": -9.781,
+      "scene-1::seg-6": -2.687
+    },
+    "sceneDurationsSec": {
+      "scene-10": 107.984,
+      "scene-1": 135.981,
+      "scene-5": 83.156,
+      "scene-6": 19.889,
+      "scene-2": 47.695,
+      "scene-3": 40.063,
+      "scene-4": 109.465,
+      "scene-7": 90.796,
+      "scene-8": 54.888,
+      "scene-9": 34.493
+    },
+    "segmentSpansByScene": {
+      "scene-10": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.15569462783481208,
+          "startSec": 0,
+          "endSec": 16.813,
+          "visualPhase": "s10-belief-bakara-26",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.16171403347252566,
+          "endProgress": 0.3350532370125536,
+          "startSec": 17.463,
+          "endSec": 36.18,
+          "visualPhase": "s10-belief-muddessir-fatir",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.34338779866477237,
+          "endProgress": 0.46242173808022635,
+          "startSec": 37.08,
+          "endSec": 49.934,
+          "visualPhase": "s10-belief-muddessir-fatir-ek-1",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.4679781125150389,
+          "endProgress": 0.6705484758942097,
+          "startSec": 50.534,
+          "endSec": 72.409,
+          "visualPhase": "s10-belief-muddessir-fatir-ek-2",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.6761048503290222,
+          "endProgress": 0.8969504764976938,
+          "startSec": 73.009,
+          "endSec": 96.856,
+          "visualPhase": "s10-guidance-misguidance",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.9052850381499126,
+          "endProgress": 0.9740702526375415,
+          "startSec": 97.756,
+          "endSec": 105.184,
+          "visualPhase": "s10-disbelievers-outro",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-1": [
+        {
+          "kind": "verse",
+          "startProgress": 0,
+          "endProgress": 0.013532256658461353,
+          "startSec": 0,
+          "endSec": 1.84,
+          "visualPhase": "s1-arabic-open",
+          "segmentSource": "local-mp3",
+          "speedUsed": 0.7
+        },
+        {
+          "kind": "verse",
+          "startProgress": 0.016841551133732115,
+          "endProgress": 0.02940063008353977,
+          "startSec": 2.29,
+          "endSec": 3.998,
+          "visualPhase": "s1-turkish-trans",
+          "segmentSource": "local-mp3",
+          "speedUsed": 0.7
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.033445323331092916,
+          "endProgress": 0.07585224674283457,
+          "startSec": 4.548,
+          "endSec": 10.314,
+          "visualPhase": "s1-verse-ref",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.08578013016864686,
+          "endProgress": 0.24419130724945384,
+          "startSec": 11.664,
+          "endSec": 33.205,
+          "visualPhase": "s1-wisdom",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.25154529497227773,
+          "endProgress": 0.36513115913707694,
+          "startSec": 34.205,
+          "endSec": 49.651,
+          "visualPhase": "s1-explain-360-114",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.3982241038897845,
+          "endProgress": 0.5377362985633218,
+          "startSec": 54.151,
+          "endSec": 73.122,
+          "visualPhase": "s1-div24-19",
+          "segmentSource": "api-fresh",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.5487672801475577,
+          "endProgress": 0.5861895787559228,
+          "startSec": 74.622,
+          "endSec": 79.71,
+          "visualPhase": "s1-div129-19",
+          "segmentSource": "api-fresh",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.6435506829939492,
+          "endProgress": 0.7541954116938515,
+          "startSec": 87.51,
+          "endSec": 102.556,
+          "visualPhase": "s1-name-19",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.764490994505805,
+          "endProgress": 0.8375582248147752,
+          "startSec": 103.956,
+          "endSec": 113.892,
+          "visualPhase": "s1-trans-q1",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.8423383168346108,
+          "endProgress": 0.9011149105012033,
+          "startSec": 114.542,
+          "endSec": 122.534,
+          "visualPhase": "s1-trans-q2",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.9058950025210389,
+          "endProgress": 0.9889690184157639,
+          "startSec": 123.184,
+          "endSec": 134.481,
+          "visualPhase": "s1-trans-final",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-5": [
+        {
+          "kind": "narrator",
+          "startProgress": 0.02164614959092786,
+          "endProgress": 0.03790431199316944,
+          "startSec": 1.8,
+          "endSec": 3.152,
+          "visualPhase": "necm-7",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.05474020611944666,
+          "endProgress": 0.0673994456180577,
+          "startSec": 4.552,
+          "endSec": 5.605,
+          "visualPhase": "necm-8-approach",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.08543790361049759,
+          "endProgress": 0.09642983841550186,
+          "startSec": 7.105,
+          "endSec": 8.019,
+          "visualPhase": "necm-8-hang",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.11326573254177909,
+          "endProgress": 0.12455304709640956,
+          "startSec": 9.419,
+          "endSec": 10.357,
+          "visualPhase": "necm-two-bows",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.13537612189187348,
+          "endProgress": 0.14753729952258215,
+          "startSec": 11.257,
+          "endSec": 12.269,
+          "visualPhase": "necm-closer",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.17399370457816066,
+          "endProgress": 0.19683039239658953,
+          "startSec": 14.469,
+          "endSec": 16.368,
+          "visualPhase": "necm-10",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.2040457755935655,
+          "endProgress": 0.22567338565822334,
+          "startSec": 16.968,
+          "endSec": 18.766,
+          "visualPhase": "necm-11",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.2328887688551993,
+          "endProgress": 0.2618297209650976,
+          "startSec": 19.366,
+          "endSec": 21.773,
+          "visualPhase": "necm-12",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.30512202014695333,
+          "endProgress": 0.32279219295538086,
+          "startSec": 25.373,
+          "endSec": 26.842,
+          "visualPhase": "necm-17",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.3408306509478208,
+          "endProgress": 0.3717523259589445,
+          "startSec": 28.342,
+          "endSec": 30.913,
+          "visualPhase": "necm-18",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.38858822008522176,
+          "endProgress": 0.49108574480793055,
+          "startSec": 32.313,
+          "endSec": 40.837,
+          "visualPhase": "necm-sekar-18",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.5043139473357198,
+          "endProgress": 0.5550784272068049,
+          "startSec": 41.937,
+          "endSec": 46.158,
+          "visualPhase": "necm-phrase-18",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.5671040658684315,
+          "endProgress": 0.7384115434105514,
+          "startSec": 47.158,
+          "endSec": 61.403,
+          "visualPhase": "necm-musa",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.7552474375368285,
+          "endProgress": 0.9663282117474455,
+          "startSec": 62.803,
+          "endSec": 80.356,
+          "visualPhase": "necm-inner-360",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-6": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.9497201612725827,
+          "startSec": 0,
+          "endSec": 18.889,
+          "visualPhase": "s6-inner-model",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-2": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.38966908522434673,
+          "startSec": 0,
+          "endSec": 18.585,
+          "visualPhase": "s2-circle-intro",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.40224890483497505,
+          "endProgress": 0.5229182036541755,
+          "startSec": 19.185,
+          "endSec": 24.941,
+          "visualPhase": "s2-div-114-360",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.5407396147692325,
+          "endProgress": 0.6214395943707055,
+          "startSec": 25.791,
+          "endSec": 29.64,
+          "visualPhase": "s2-div-6236",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.6392610054857624,
+          "endProgress": 0.7434153598723847,
+          "startSec": 30.49,
+          "endSec": 35.458,
+          "visualPhase": "s2-units-summary",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.7591401343856703,
+          "endProgress": 0.862749800055124,
+          "startSec": 36.208,
+          "endSec": 41.149,
+          "visualPhase": "s2-ruler-analogy",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.8868611209754953,
+          "endProgress": 0.9622605411681149,
+          "startSec": 42.299,
+          "endSec": 45.895,
+          "visualPhase": "s2-consistent-circle",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-3": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.5663745759953157,
+          "startSec": 0,
+          "endSec": 22.691,
+          "visualPhase": "s3-proportion-scale",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.6038154311444474,
+          "endProgress": 0.7327341756485719,
+          "startSec": 24.191,
+          "endSec": 29.356,
+          "visualPhase": "s3-unit-merge",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.7514546032231377,
+          "endProgress": 0.9700473158806948,
+          "startSec": 30.106,
+          "endSec": 38.863,
+          "visualPhase": "s3-unit-names",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-4": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.08619979567320502,
+          "startSec": 0,
+          "endSec": 9.436,
+          "visualPhase": "s4-single-bar",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.09122422505789514,
+          "endProgress": 0.19806319666377892,
+          "startSec": 9.986,
+          "endSec": 21.681,
+          "visualPhase": "s4-bar-split-halves",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.203087626048469,
+          "endProgress": 0.30236711526193266,
+          "startSec": 22.231,
+          "endSec": 33.099,
+          "visualPhase": "s4-mark-180-equal",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.30921860987741917,
+          "endProgress": 0.3610315153526769,
+          "startSec": 33.849,
+          "endSec": 39.52,
+          "visualPhase": "s4-circle-intro",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.36605594473736697,
+          "endProgress": 0.4205445491792671,
+          "startSec": 40.07,
+          "endSec": 46.035,
+          "visualPhase": "s4-circle-3118-lift",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.42328514702546166,
+          "endProgress": 0.4600291416904312,
+          "startSec": 46.335,
+          "endSec": 50.357,
+          "visualPhase": "s4-circle-3118-land",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.4641400384597231,
+          "endProgress": 0.48232809219371153,
+          "startSec": 50.807,
+          "endSec": 52.798,
+          "visualPhase": "s4-circle-3118-land-ek-1",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.48826605419379987,
+          "endProgress": 0.5323474286340708,
+          "startSec": 53.448,
+          "endSec": 58.274,
+          "visualPhase": "s4-circle-6236",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.5355447927879645,
+          "endProgress": 0.6207473153560266,
+          "startSec": 58.624,
+          "endSec": 67.95,
+          "visualPhase": "s4-circle-6236-ek-1",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.6275988099715131,
+          "endProgress": 0.7170578235694459,
+          "startSec": 68.7,
+          "endSec": 78.493,
+          "visualPhase": "s4-axis-focus",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.7220822529541362,
+          "endProgress": 0.8493072758305154,
+          "startSec": 79.043,
+          "endSec": 92.97,
+          "visualPhase": "s4-axis-focus-ek-1",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.8552452378306037,
+          "endProgress": 0.9872105433844253,
+          "startSec": 93.62,
+          "endSec": 108.065,
+          "visualPhase": "s4-axis-slide",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-7": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.10946303766216482,
+          "startSec": 0,
+          "endSec": 9.939,
+          "visualPhase": "s7-intro-rays-pre",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.11111508826998179,
+          "endProgress": 0.19960373730559725,
+          "startSec": 10.089,
+          "endSec": 18.123,
+          "visualPhase": "s7-intro-114",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.20676262327280406,
+          "endProgress": 0.2578293431722125,
+          "startSec": 18.773,
+          "endSec": 23.41,
+          "visualPhase": "s7-ratio-setup",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.26498822913941933,
+          "endProgress": 0.36262855018792073,
+          "startSec": 24.06,
+          "endSec": 32.925,
+          "visualPhase": "s7-seal-31-26",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.37033811969106656,
+          "endProgress": 0.4397563684256417,
+          "startSec": 33.625,
+          "endSec": 39.928,
+          "visualPhase": "s7-sekar-digits",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.4562768745038112,
+          "endProgress": 0.47561527412567517,
+          "startSec": 41.428,
+          "endSec": 43.184,
+          "visualPhase": "s7-sekar-digits-ek-1",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.4998453497069905,
+          "endProgress": 0.7084929168330191,
+          "startSec": 45.384,
+          "endSec": 64.329,
+          "visualPhase": "s7-seal-2938-3298",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.7250134229111885,
+          "endProgress": 0.9834794939218304,
+          "startSec": 65.829,
+          "endSec": 89.296,
+          "visualPhase": "s7-ala-18-19",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-8": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.3324569274401205,
+          "startSec": 0,
+          "endSec": 18.248,
+          "visualPhase": "s8-fatir-31",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.3688947644901132,
+          "endProgress": 0.5465265631832095,
+          "startSec": 20.248,
+          "endSec": 29.998,
+          "visualPhase": "s8-bakara-26-intro",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.5574579142982073,
+          "endProgress": 0.9781372977700045,
+          "startSec": 30.598,
+          "endSec": 53.688,
+          "visualPhase": "s8-bakara-26-verse",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ],
+      "scene-9": [
+        {
+          "kind": "narrator",
+          "startProgress": 0,
+          "endProgress": 0.5720199655483157,
+          "startSec": 0,
+          "endSec": 19.731,
+          "visualPhase": "s9-bakara-fevkaha",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        },
+        {
+          "kind": "narrator",
+          "startProgress": 0.6010115652323073,
+          "endProgress": 0.9652100803792101,
+          "startSec": 20.731,
+          "endSec": 33.293,
+          "visualPhase": "s9-sekar-place-value",
+          "segmentSource": "local-mp3",
+          "speedUsed": 1
+        }
+      ]
+    },
+    "rippleHistory": [
+      {
+        "id": "1796509078841-05dokk",
+        "type": "edit-text",
+        "sceneId": "scene-2",
+        "sceneIndex": 2,
+        "sceneTitle": "Cetvel Analojisi ve Çoklu Birim Sistemi",
+        "segmentIndex": 1,
+        "segmentLabel": "s2-div-114-360",
+        "oldText": "Örneğin bir çemberi 114 birimle ifade ederken, aynı zamanda 360 birimle de ifade edebiliriz.",
+        "newText": "Örneğin 114 birimle ifade ifade ettiğimiz bu  çemberi, aynı zamanda 360 birimle de ifade edebiliriz.",
+        "timestamp": 1796509078841
+      },
+      {
+        "id": "1796509256821-3i7xje",
+        "type": "edit-text",
+        "sceneId": "scene-2",
+        "sceneIndex": 2,
+        "sceneTitle": "Cetvel Analojisi ve Çoklu Birim Sistemi",
+        "segmentIndex": 1,
+        "segmentLabel": "s2-div-114-360",
+        "oldText": "Örneğin 114 birimle ifade ifade ettiğimiz bu  çemberi, aynı zamanda 360 birimle de ifade edebiliriz.",
+        "newText": "Örneğin 114 birimle ifade ettiğimiz bu  çemberi, aynı zamanda 360 birimle de ifade edebiliriz.",
+        "timestamp": 1796509256821
+      },
+      {
+        "id": "1796509330877-eiwuqe",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 4,
+        "segmentLabel": "s4-unit-names",
+        "oldText": "Bu birimlerin isimlerini değiştirmek, matematiği hiç bir şekilde etkilemez. Bu nedenle birine sure, diğerine ayet diyerek ölçümlerimize devam edelim.",
+        "newText": "Bu birimlerin isimlerini değiştirmek, matematiği hiç bir şekilde etkilemez. Bu nedenle birine sure, diğerine derece, diğerine de ayet diyerek ölçümlerimize devam edelim.",
+        "timestamp": 1796509330877
+      },
+      {
+        "id": "1796510301356-w3vbqk",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 7,
+        "segmentLabel": "Circle 3118 Land · Ek 1",
+        "oldText": "",
+        "newText": "(Yeni boş bölüm eklendi)",
+        "timestamp": 1796510301356
+      },
+      {
+        "id": "1796510314365-wnoi6a",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 6,
+        "segmentLabel": "s4-circle-3118-land",
+        "oldText": "Sıfırdan itibaren saymaya başladığımızda, ikibindokuzyüzotuzsekiz burada, üçbinikiyüzdoksansekiz de burada olur.",
+        "newText": "Sıfırdan itibaren saymaya başladığımızda, ikibindokuzyüzotuzsekiz burada, ",
+        "timestamp": 1796510314365
+      },
+      {
+        "id": "1796510335409-kmwj7z",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 7,
+        "segmentLabel": "Circle 3118 Land · Ek 1",
+        "oldText": "",
+        "newText": "üçbinikiyüzdoksansekiz de burada olur.",
+        "timestamp": 1796510335409
+      },
+      {
+        "id": "1796511477459-o2u3ub",
+        "type": "edit-text",
+        "sceneId": "scene-7",
+        "sceneIndex": 7,
+        "sceneTitle": "Final: 360 / 114 = Sekar Sabiti",
+        "segmentIndex": 5,
+        "segmentLabel": "Sekar Digits · Ek 1",
+        "oldText": "",
+        "newText": "(Yeni boş bölüm eklendi)",
+        "timestamp": 1796511477459
+      },
+      {
+        "id": "1796511494351-3c2915",
+        "type": "edit-text",
+        "sceneId": "scene-7",
+        "sceneIndex": 7,
+        "sceneTitle": "Final: 360 / 114 = Sekar Sabiti",
+        "segmentIndex": 5,
+        "segmentLabel": "Sekar Digits · Ek 1",
+        "oldText": "",
+        "newText": "Ve tekrarlayan sonraki basamaklar.",
+        "timestamp": 1796511494351
+      },
+      {
+        "id": "1796518347080-oit6z2",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 10,
+        "segmentLabel": "s4-axis-slide",
+        "oldText": "Çevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük. Yani çevre üzerindeki 6236 birim, çap üzerinde de bulunuyor. O halde geriye, çemberin çevresinde gördüğümüz bu ölçüleri, çevrenin ölçekli bir modeli olan eksen üzerine taşıyıp, tam merkezde duran 360 birimlik çemberi görmek. Bu taşıma işlemini, Necm Suresi'nde Muhammed aleyhisselama söylendiği gibi yapalım.",
+        "newText": "Çevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük. Yani çevre üzerindeki 6236 birim, çap üzerinde de bulunuyor. O halde geriye, çemberin çevresinde gördüğümüz 180 birimlik bu yayları, çevrenin ölçekli bir modeli olan çap üzerine taşıyıp, yayların ucunu biraz bükmek kalıyor. Bu taşıma ve bükme işini, Necm Suresi'nde Muhammed aleyhisselama söylendiği gibi yapalım.",
+        "timestamp": 1796518347080
+      },
+      {
+        "id": "1796518662385-rmidck",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 8,
+        "segmentLabel": "Circle 6236 · Ek 1",
+        "oldText": "",
+        "newText": "(Yeni boş bölüm eklendi)",
+        "timestamp": 1796518662385
+      },
+      {
+        "id": "1796518960085-t2rlrr",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 8,
+        "segmentLabel": "Circle 6236 · Ek 1",
+        "oldText": "",
+        "newText": "Çevredeki birimler çap üzerinde de bulunduğu için, çapın tam orta yeri 3118 olur. Alışkın olduğumuz şekilde soldan sağa doğru yazarsak 2938 ve 3298 sayıları da burada olur.",
+        "timestamp": 1796518960085
+      },
+      {
+        "id": "1796676496081-csx3c1",
+        "type": "edit-text",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 5,
+        "segmentLabel": "s1-div24-19",
+        "oldText": "On dokuzun katı olmayan herhangi bir sayıyı on dokuza böldüğünüzde, bir kaç basamak sonra önce bu sayının bir bölümü ortaya çıkar. Sayının bütün basamakları yani 26 sayısı görüldükten sonra, yine en baştan 31 ile başlayarak sürekli kendini tekrarlar . Ve sayı 18 basamak olduğu için, bu döngü her on dokuz basamakta bir gerçekleşir.",
+        "newText": "On dokuzun katı olmayan herhangi bir sayıyı on dokuza böldüğünüzde, bir kaç basamak sonra önce bu sayının bir bölümü ortaya çıkar. Sayının son basamakları yani 26 sayısı görüldükten sonra, yine en baştan 31 ile başlayarak sürekli kendini tekrarlar . Ve sayı 18 basamak olduğu için, bu döngü her on dokuz basamakta bir gerçekleşir.",
+        "timestamp": 1796676496081
+      },
+      {
+        "id": "1796676564173-qjbnzo",
+        "type": "edit-text",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 6,
+        "segmentLabel": "s1-div129-19",
+        "oldText": "Veya başka bir sayıyı on dokuza bölün, yine benzer bir model görürsünüz.",
+        "newText": "Veya ondokuzun katı olmayan başka bir sayı on dokuza bölündüğünde de benzer bir model görünür.",
+        "timestamp": 1796676564173
+      },
+      {
+        "id": "1796676811586-q7qrys",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 1,
+        "segmentLabel": "s4-bar-split-halves",
+        "oldText": "Yüz on dört sureyi elliyedişer surelik iki eşit parçaya yani iki cüze ayırdığımızda, ilk elli yedi surede yani ilk cüzde 2938, ikinci elli yedi surede yani ikinci cüzde ise 3298 ayet bulunduğunu görürüz.",
+        "newText": "Yüz on dört sureyi elliyedişer surelik iki eşit parçaya ayırdığımızda, ilk elli yedi surede 2938, ikinci elli yedi surede ise 3298 ayet bulunduğunu görürüz.",
+        "timestamp": 1796676811586
+      },
+      {
+        "id": "1796676896618-mwuz4a",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 8,
+        "segmentLabel": "Ölçülerin Çap Üzerine Alınması",
+        "oldText": "Çevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük.\no halde çevre üzerindeki bu ölçüleri çap üzerine de soldan sağa doğru yerleştirelim.",
+        "newText": "Çevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük.\nO halde çevre üzerindeki bu ölçüleri çap üzerine de soldan sağa doğru yerleştirelim.",
+        "timestamp": 1796676896618
+      },
+      {
+        "id": "1796676941477-eqcjbe",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 9,
+        "segmentLabel": "Çevre 360 Matematik Vurgusu",
+        "oldText": "Şimdi çevreye tekrar bakalım. Bir Merkez noktası ve 180 birimlik iki yay! Burada bize, iç açıları 360 birim olan bir çember matematiğinin tarif edildiğini fark etmişsinizdir.",
+        "newText": "Şimdi çevreye tekrar bakalım. Bir Merkez noktası ve 180 birimlik iki yay! Burada bize, 360 birimlik bir çember matematiğinin tarif edildiğini fark etmişsinizdir.",
+        "timestamp": 1796676941477
+      },
+      {
+        "id": "1796676960894-hmcyc4",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 10,
+        "segmentLabel": "Çevre 360 Matematik Vurgusu · Ek 1",
+        "oldText": "",
+        "newText": "(Yeni boş bölüm eklendi)",
+        "timestamp": 1796676960894
+      },
+      {
+        "id": "1796677089948-6gh6r1",
+        "type": "edit-text",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "segmentIndex": 10,
+        "segmentLabel": "Çevre 360 Matematik Vurgusu · Ek 1",
+        "oldText": "",
+        "newText": "2938 ve 3298 arasındaki tüm birimleri, sayılarının her ikisini de hesaba katarak saydığımızda, arada toplam 361 birim olduğunu görürüz. Ve 361, ondokuzun karesidir.  Şimdi devam edelim.",
+        "timestamp": 1796677089948
+      },
+      {
+        "id": "1796678331403-e81bsb",
+        "type": "edit-text",
+        "sceneId": "scene-9",
+        "sceneIndex": 9,
+        "sceneTitle": "Fevkaha ve Basamak Değeri: 31 ve 26",
+        "segmentIndex": 0,
+        "segmentLabel": "Fevkaha Kelimesinin Anlamı",
+        "oldText": "26 numaralı bu ayette çok küçük bir şeyin örnek verildiği ve bundan daha üstün olan başka bir şeyin de varlığından söz edildiğine dikkat edin.\nBurada kullanılan \"fevkahaa\" kelimesidir. Fevkahaa, daha büyük, daha üstün gibi anlamlara gelir, Türkçeye dahi geçmiştir. En iyisini, en üstününü ifade etmek için Fevkalâde deriz mesela.",
+        "newText": "26 numaralı bu ayette çok küçük bir şeyin örnek verildiği ve bundan daha üstün olan başka bir şeyin de varlığından söz edildiğine dikkat edin.\nBurada kullanılan \"fevkahaa\" kelimesidir. Fevkahaa, ondan daha büyük, ondan daha üstün gibi anlamlara gelir, Türkçeye dahi geçmiştir. En iyisini, en üstününü ifade etmek için Fevkalâde deriz mesela.",
+        "timestamp": 1796678331403
+      },
+      {
+        "id": "1796678623831-t7kytw",
+        "type": "revoice-segment",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 0,
+        "segmentLabel": "Müddessir 31 - Bakara 26",
+        "newText": "مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا",
+        "oldDurationSec": 3.19672131147541,
+        "newDurationSec": 1.9056666666666666,
+        "deltaSec": -1.2910546448087434,
+        "rippleShiftedCount": 19,
+        "timestamp": 1796678623831
+      },
+      {
+        "id": "1796681872265-l5ykzw",
+        "type": "revoice-segment",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 0,
+        "segmentLabel": "Müddessir 31 - Bakara 26",
+        "newText": "مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا",
+        "oldDurationSec": 3.19672131147541,
+        "newDurationSec": 1.8418333333333334,
+        "deltaSec": -1.3548879781420766,
+        "rippleShiftedCount": 19,
+        "timestamp": 1796681872265
+      },
+      {
+        "id": "1796681896079-wibkiu",
+        "type": "settings-change",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 0,
+        "segmentLabel": "Müddessir 31 - Bakara 26",
+        "timestamp": 1796681896079
+      },
+      {
+        "id": "1796681905194-m9n6ng",
+        "type": "settings-change",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 0,
+        "segmentLabel": "Müddessir 31 - Bakara 26",
+        "timestamp": 1796681905194
+      },
+      {
+        "id": "1796681926615-h4gxtz",
+        "type": "revoice-segment",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 1,
+        "segmentLabel": "Müddessir 31 - Bakara 26",
+        "newText": "\"Allah bu örnekle ne demek istedi.\"",
+        "oldDurationSec": 1.62825,
+        "newDurationSec": 1.711583333333333,
+        "deltaSec": 0.08333333333333304,
+        "rippleShiftedCount": 18,
+        "timestamp": 1796681926615
+      },
+      {
+        "id": "1796681935429-z4nvf0",
+        "type": "settings-change",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 1,
+        "segmentLabel": "Müddessir 31 - Bakara 26",
+        "timestamp": 1796681935429
+      },
+      {
+        "id": "1796689184110-n6jd31",
+        "type": "revoice-scene",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "newDurationSec": 136.485125,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689184110
+      },
+      {
+        "id": "1796689401486-mfu57y",
+        "type": "revoice-scene",
+        "sceneId": "scene-2",
+        "sceneIndex": 2,
+        "sceneTitle": "Cetvel Analojisi ve Çoklu Birim Sistemi",
+        "newDurationSec": 47.69258333333333,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689401486
+      },
+      {
+        "id": "1796689551871-jabc94",
+        "type": "revoice-scene",
+        "sceneId": "scene-3",
+        "sceneIndex": 3,
+        "sceneTitle": "Çevre ve Çap Doğru Orantısı",
+        "newDurationSec": 40.06333333333333,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689551871
+      },
+      {
+        "id": "1796689671000-4ndhl3",
+        "type": "revoice-scene",
+        "sceneId": "scene-4",
+        "sceneIndex": 4,
+        "sceneTitle": "Nüzul Sırası ve Çember Yerleşimi",
+        "newDurationSec": 109.62054166666667,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689671000
+      },
+      {
+        "id": "1796689720319-mkxs20",
+        "type": "revoice-scene",
+        "sceneId": "scene-5",
+        "sceneIndex": 5,
+        "sceneTitle": "Çap Karşılıkları ve Merkezde 360 İç Çemberi",
+        "oldDurationSec": 99.019,
+        "newDurationSec": 83.14729166666666,
+        "deltaSec": -15.871708333333345,
+        "rippleShiftedCount": 5,
+        "timestamp": 1796689720319
+      },
+      {
+        "id": "1796689808921-jlx85q",
+        "type": "revoice-scene",
+        "sceneId": "scene-7",
+        "sceneIndex": 7,
+        "sceneTitle": "360 / 114 = Sekar Sabiti ve Âlâ 18-19",
+        "newDurationSec": 90.79679166666666,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689808921
+      },
+      {
+        "id": "1796689941263-eg3h0e",
+        "type": "revoice-scene",
+        "sceneId": "scene-8",
+        "sceneIndex": 8,
+        "sceneTitle": "Tasdik Mekanizması: Fatır 31 ve Bakara 26",
+        "newDurationSec": 54.85733333333334,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689941263
+      },
+      {
+        "id": "1796689953104-yx2lqw",
+        "type": "revoice-scene",
+        "sceneId": "scene-9",
+        "sceneIndex": 9,
+        "sceneTitle": "Fevkaha ve Basamak Değeri: 31 ve 26",
+        "newDurationSec": 34.492875,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689953104
+      },
+      {
+        "id": "1796689982071-dppn6c",
+        "type": "revoice-scene",
+        "sceneId": "scene-10",
+        "sceneIndex": 10,
+        "sceneTitle": "İnananların Tasdiki, Hidayet ve Kapanış",
+        "oldDurationSec": 109.60520833333334,
+        "newDurationSec": 107.994375,
+        "deltaSec": -1.610833333333332,
+        "rippleShiftedCount": 0,
+        "timestamp": 1796689982071
+      },
+      {
+        "id": "1796735050909-p238ui",
+        "type": "revoice-segment",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 5,
+        "segmentLabel": "s1-div24-19",
+        "newText": "On dokuzun katı olmayan herhangi bir sayıyı on dokuza böldüğünüzde, bir kaç basamak sonra önce bu sayının bir bölümü ortaya çıkar. Sayının son basamakları yani 26 sayısı görüldükten sonra, yine en baştan 31 ile başlayarak sürekli kendini tekrarlar . Ve sayı 18 basamak olduğu için, bu döngü her on dokuz basamakta bir gerçekleşir.",
+        "oldDurationSec": 28.752000000000002,
+        "newDurationSec": 18.970958333333336,
+        "deltaSec": -9.781041666666667,
+        "rippleShiftedCount": 14,
+        "timestamp": 1796735050909
+      },
+      {
+        "id": "1796735059723-urbbfp",
+        "type": "revoice-segment",
+        "sceneId": "scene-1",
+        "sceneIndex": 1,
+        "sceneTitle": "Açılış: Müddessir 31 - Bakara 26 ve Sekar",
+        "segmentIndex": 6,
+        "segmentLabel": "s1-div129-19",
+        "newText": "Veya ondokuzun katı olmayan başka bir sayı on dokuza bölündüğünde de benzer bir model görünür.",
+        "oldDurationSec": 7.775999999999996,
+        "newDurationSec": 5.088708333333329,
+        "deltaSec": -2.687291666666667,
+        "rippleShiftedCount": 13,
+        "timestamp": 1796735059723
+      }
+    ]
+  },
+  "scenes": {
+    "scene-1": {
+      "narration": "مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا\n\"Allah bu örnekle ne demek istedi.\"\nBu cümle, Kur'an-ı Kerim'de yalnızca Müddessir Suresi'nin 31 ve Bakara Suresi'nin yirmi altıncı ayetlerinde geçer.\nAynı cümle Kur'an'da sadece iki yerde, üstelik harfi harfine aynı geçiyorsa, burada bir hikmet aramak gerektir. Bu hikmet, ayetlerin sıra numaraları olan otuzbir ve yirmialtıdır. Bu sayılar, Kur'an'ı altı bin iki yüz otuz altı ayet olarak kilitleyen ve 31 ile başlayıp 26 ile biten onsekiz basamaklı şu sayının ilk ve son basamaklarıdır.\nBu sayı, bir çemberin çevresi veya iç açılar toplamı olarak kabul edilen 360 sayısının, Kur'an'ın sure sayısı olan yüz on dörde bölümünün sonucudur. On sekiz basamaklıdır ve her on dokuzuncu basamakta bir döngüsel olarak kendini tekrarlar.\nOn dokuzun katı olmayan herhangi bir sayıyı on dokuza böldüğünüzde, bir kaç basamak sonra önce bu sayının bir bölümü ortaya çıkar. Sayının son basamakları yani 26 sayısı görüldükten sonra, yine en baştan 31 ile başlayarak sürekli kendini tekrarlar . Ve sayı 18 basamak olduğu için, bu döngü her on dokuz basamakta bir gerçekleşir.\nVeya ondokuzun katı olmayan başka bir sayı on dokuza bölündüğünde de benzer bir model görünür.\nMüddessir Suresi'nde bu sayı Sekar olarak tanıtılır. 19 sayısıyla olan matematiksel bağlantısı sebebiyle ona ayrıca on dokuz da denilmiştir. \"Sekarın ne olduğunu bilir misin.\" \"Üzerinde ondokuz vardır.\" Müddessir 27 ve otuz.\nSayıya Kur'an'da verilen isimleri de gördükten sonra asıl konumuza dönelim. Bu işlemdeki yüz on dördün Kur'an'ın sure sayısı olduğunu biliyoruz. Peki bu 360 nereden geldi?\nBu 360 bizim seçtiğimiz bir sayı mı, modern matematikten ödünç alınmış bir sayı mı, yoksa modern matematiğin vahiy kitaplarından çaldığı bir sayı mı?\nŞimdi doğal matematiksel ilkelere bağlı kalarak Kur'an-ı Kerim üzerinde bu üçyüzatmış sayısına nasıl ulaştığımızı ve bu sayının ve Sekar'ın Kur'an'ı altı bin iki yüz otuz altı ayet olarak nasıl mühürlediğini görelim.",
+      "timingOffsetSec": -15.031,
+      "defaultDurationSec": 188.8,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::verse:spd=0.70:0.45:مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا|verse:spd=0.70:0.55:\"Allah bu örnekle ne demek istedi.\"|narrator:1.35:Bu cümle, Kur'an-ı Kerim'de yalnızca Müddessir Suresi'nin 31 ve Bakara Suresi'nin yirmi altıncı ayetlerinde geçer.|narrator:1:Aynı cümle Kur'an'da sadece iki yerde, üstelik harfi harfine aynı geçiyorsa, burada bir hikmet aramak gerektir. Bu hikmet, ayetlerin sıra numaraları olan otuzbir ve yirmialtıdır. Bu sayılar, Kur'an'ı altı bin iki yüz otuz altı ayet olarak kilitleyen ve 31 ile başlayıp 26 ile biten onsekiz basamaklı şu sayının ilk ve son basamaklarıdır.|narrator:4.5:ip=On sekiz basamaklıdır:1:Bu sayı, bir çemberin çevresi veya iç açılar toplamı olarak kabul edilen 360 sayısının, Kur'an'ın sure sayısı olan yüz on dörde bölümünün sonucudur. On sekiz basamaklıdır ve her on dokuzuncu basamakta bir döngüsel olarak kendini tekrarlar.|narrator:1.5:On dokuzun katı olmayan herhangi bir sayıyı on dokuza böldüğünüzde, bir kaç basamak sonra önce bu sayının bir bölümü ortaya çıkar. Sayının son basamakları yani 26 sayısı görüldükten sonra, yine en baştan 31 ile başlayarak sürekli kendini tekrarlar . Ve sayı 18 basamak olduğu için, bu döngü her on dokuz basamakta bir gerçekleşir.|narrator:7.8:Veya ondokuzun katı olmayan başka bir sayı on dokuza bölündüğünde de benzer bir model görünür.|narrator:1.4:Müddessir Suresi'nde bu sayı Sekar olarak tanıtılır. 19 sayısıyla olan matematiksel bağlantısı sebebiyle ona ayrıca on dokuz da denilmiştir. \"Sekarın ne olduğunu bilir misin.\" \"Üzerinde ondokuz vardır.\" Müddessir 27 ve otuz.|narrator:0.65:Sayıya Kur'an'da verilen isimleri de gördükten sonra asıl konumuza dönelim. Bu işlemdeki yüz on dördün Kur'an'ın sure sayısı olduğunu biliyoruz. Peki bu 360 nereden geldi?|narrator:0.65:Bu 360 bizim seçtiğimiz bir sayı mı, modern matematikten ödünç alınmış bir sayı mı, yoksa modern matematiğin vahiy kitaplarından çaldığı bir sayı mı?|narrator:1.5:Şimdi doğal matematiksel ilkelere bağlı kalarak Kur'an-ı Kerim üzerinde bu üçyüzatmış sayısına nasıl ulaştığımızı ve bu sayının ve Sekar'ın Kur'an'ı altı bin iki yüz otuz altı ayet olarak nasıl mühürlediğini görelim.",
+      "lastGeneratedVoiceId": "public/audio",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "verse",
+          "text": "مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا",
+          "speedOverride": 0.7,
+          "verseRef": "Müddessir 31 - Bakara 26",
+          "visualPhase": "s1-arabic-open",
+          "keepTurkishDock": false,
+          "pauseAfterSec": 0.45,
+          "verseLines": [
+            {
+              "verseNumber": "",
+              "arabic": "مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا",
+              "turkish": "\"...Allah bu örnekle ne demek istedi?...\"",
+              "neonNumber": false
+            }
+          ],
+          "emphasisWords": [
+            {
+              "word": "örnekle",
+              "color": "#F97316",
+              "startRatio": 0.12,
+              "endRatio": 0.52
+            }
+          ]
+        },
+        {
+          "kind": "verse",
+          "text": "\"Allah bu örnekle ne demek istedi.\"",
+          "speedOverride": 0.7,
+          "verseRef": "Müddessir 31 - Bakara 26",
+          "visualPhase": "s1-turkish-trans",
+          "keepTurkishDock": false,
+          "pauseAfterSec": 0.55,
+          "verseLines": [
+            {
+              "verseNumber": "",
+              "arabic": "مَاذَا أَرَادَ اللَّهُ بِهَٰذَا مَثَلًا",
+              "turkish": "\"...Allah bu örnekle ne demek istedi?...\"",
+              "neonNumber": false
+            }
+          ],
+          "emphasisWords": [
+            {
+              "word": "örnekle",
+              "color": "#F97316",
+              "startRatio": 0.12,
+              "endRatio": 0.52
+            }
+          ]
+        },
+        {
+          "kind": "narrator",
+          "text": "Bu cümle, Kur'an-ı Kerim'de yalnızca Müddessir Suresi'nin 31 ve Bakara Suresi'nin yirmi altıncı ayetlerinde geçer.",
+          "visualPhase": "s1-verse-ref",
+          "pauseAfterSec": 1.35
+        },
+        {
+          "kind": "narrator",
+          "text": "Aynı cümle Kur'an'da sadece iki yerde, üstelik harfi harfine aynı geçiyorsa, burada bir hikmet aramak gerektir. Bu hikmet, ayetlerin sıra numaraları olan otuzbir ve yirmialtıdır. Bu sayılar, Kur'an'ı altı bin iki yüz otuz altı ayet olarak kilitleyen ve 31 ile başlayıp 26 ile biten onsekiz basamaklı şu sayının ilk ve son basamaklarıdır.",
+          "visualPhase": "s1-wisdom",
+          "pauseAfterSec": 1
+        },
+        {
+          "kind": "narrator",
+          "text": "Bu sayı, bir çemberin çevresi veya iç açılar toplamı olarak kabul edilen 360 sayısının, Kur'an'ın sure sayısı olan yüz on dörde bölümünün sonucudur. On sekiz basamaklıdır ve her on dokuzuncu basamakta bir döngüsel olarak kendini tekrarlar.",
+          "visualPhase": "s1-explain-360-114",
+          "pauseAfterSec": 4.5,
+          "internalPauseAfterPhrase": {
+            "phrase": "On sekiz basamaklıdır",
+            "pauseSec": 1
+          }
+        },
+        {
+          "kind": "narrator",
+          "text": "On dokuzun katı olmayan herhangi bir sayıyı on dokuza böldüğünüzde, bir kaç basamak sonra önce bu sayının bir bölümü ortaya çıkar. Sayının son basamakları yani 26 sayısı görüldükten sonra, yine en baştan 31 ile başlayarak sürekli kendini tekrarlar . Ve sayı 18 basamak olduğu için, bu döngü her on dokuz basamakta bir gerçekleşir.",
+          "visualPhase": "s1-div24-19",
+          "pauseAfterSec": 1.5
+        },
+        {
+          "kind": "narrator",
+          "text": "Veya ondokuzun katı olmayan başka bir sayı on dokuza bölündüğünde de benzer bir model görünür.",
+          "visualPhase": "s1-div129-19",
+          "pauseAfterSec": 7.8
+        },
+        {
+          "kind": "narrator",
+          "text": "Müddessir Suresi'nde bu sayı Sekar olarak tanıtılır. 19 sayısıyla olan matematiksel bağlantısı sebebiyle ona ayrıca on dokuz da denilmiştir. \"Sekarın ne olduğunu bilir misin.\" \"Üzerinde ondokuz vardır.\" Müddessir 27 ve otuz.",
+          "visualPhase": "s1-name-19",
+          "pauseAfterSec": 1.4
+        },
+        {
+          "kind": "narrator",
+          "text": "Sayıya Kur'an'da verilen isimleri de gördükten sonra asıl konumuza dönelim. Bu işlemdeki yüz on dördün Kur'an'ın sure sayısı olduğunu biliyoruz. Peki bu 360 nereden geldi?",
+          "visualPhase": "s1-trans-q1",
+          "pauseAfterSec": 0.65
+        },
+        {
+          "kind": "narrator",
+          "text": "Bu 360 bizim seçtiğimiz bir sayı mı, modern matematikten ödünç alınmış bir sayı mı, yoksa modern matematiğin vahiy kitaplarından çaldığı bir sayı mı?",
+          "visualPhase": "s1-trans-q2",
+          "pauseAfterSec": 0.65
+        },
+        {
+          "kind": "narrator",
+          "text": "Şimdi doğal matematiksel ilkelere bağlı kalarak Kur'an-ı Kerim üzerinde bu üçyüzatmış sayısına nasıl ulaştığımızı ve bu sayının ve Sekar'ın Kur'an'ı altı bin iki yüz otuz altı ayet olarak nasıl mühürlediğini görelim.",
+          "visualPhase": "s1-trans-final",
+          "pauseAfterSec": 1.5
+        }
+      ]
+    },
+    "scene-2": {
+      "narration": "Yapacağımız şey temelde çok basit. Kur'an'ın tüm sure ve ayetlerini bir çemberin hem çevresine hem de çapına yerleştirerek basit sayımlar ve ölçümler yapacağız. Ancak bu işleme geçmeden önce çember geometrisi hakkında kısaca konuşalım. Matematiksel bir çember, birbiriyle orantılı birden çok birimle aynı anda ifade edilebilir.\nÖrneğin 114 birimle ifade ettiğimiz bu  çemberi, aynı zamanda 360 birimle de ifade edebiliriz.\nVe yine aynı çemberi altı bin iki yüz otuz altı alt birimle de ifade edebiliriz.\nBu birimler ve alt birimleri, aynı hat üzerinde belirli oranlarla birbirine bağlı ölçeklerdir.\nTıpkı bir metrenin metre, santimetre, milimetre gibi birbirine ölçekli alt birimlerden oluşması gibi.\nYani bu durum matematik açısından son derece tutarlı, hatta gereklidir.",
+      "defaultDurationSec": 70.3,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:0.6:Yapacağımız şey temelde çok basit. Kur'an'ın tüm sure ve ayetlerini bir çemberin hem çevresine hem de çapına yerleştirerek basit sayımlar ve ölçümler yapacağız. Ancak bu işleme geçmeden önce çember geometrisi hakkında kısaca konuşalım. Matematiksel bir çember, birbiriyle orantılı birden çok birimle aynı anda ifade edilebilir.|narrator:0.85:Örneğin 114 birimle ifade ettiğimiz bu  çemberi, aynı zamanda 360 birimle de ifade edebiliriz.|narrator:0.85:Ve yine aynı çemberi altı bin iki yüz otuz altı alt birimle de ifade edebiliriz.|narrator:0.75:Bu birimler ve alt birimleri, aynı hat üzerinde belirli oranlarla birbirine bağlı ölçeklerdir.|narrator:1.15:Tıpkı bir metrenin metre, santimetre, milimetre gibi birbirine ölçekli alt birimlerden oluşması gibi.|narrator:1.8:Yani bu durum matematik açısından son derece tutarlı, hatta gereklidir.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Yapacağımız şey temelde çok basit. Kur'an'ın tüm sure ve ayetlerini bir çemberin hem çevresine hem de çapına yerleştirerek basit sayımlar ve ölçümler yapacağız. Ancak bu işleme geçmeden önce çember geometrisi hakkında kısaca konuşalım. Matematiksel bir çember, birbiriyle orantılı birden çok birimle aynı anda ifade edilebilir.",
+          "visualPhase": "s2-circle-intro",
+          "pauseAfterSec": 0.6
+        },
+        {
+          "kind": "narrator",
+          "text": "Örneğin 114 birimle ifade ettiğimiz bu  çemberi, aynı zamanda 360 birimle de ifade edebiliriz.",
+          "visualPhase": "s2-div-114-360",
+          "pauseAfterSec": 0.85
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve yine aynı çemberi altı bin iki yüz otuz altı alt birimle de ifade edebiliriz.",
+          "visualPhase": "s2-div-6236",
+          "pauseAfterSec": 0.85
+        },
+        {
+          "kind": "narrator",
+          "text": "Bu birimler ve alt birimleri, aynı hat üzerinde belirli oranlarla birbirine bağlı ölçeklerdir.",
+          "visualPhase": "s2-units-summary",
+          "pauseAfterSec": 0.75
+        },
+        {
+          "kind": "narrator",
+          "text": "Tıpkı bir metrenin metre, santimetre, milimetre gibi birbirine ölçekli alt birimlerden oluşması gibi.",
+          "visualPhase": "s2-ruler-analogy",
+          "pauseAfterSec": 1.15
+        },
+        {
+          "kind": "narrator",
+          "text": "Yani bu durum matematik açısından son derece tutarlı, hatta gereklidir.",
+          "visualPhase": "s2-consistent-circle",
+          "pauseAfterSec": 1.8
+        }
+      ]
+    },
+    "scene-3": {
+      "narration": "Ve her çember, çevresiyle doğru orantılı bir çapa , yani eksene sahiptir. Yani çevre ne kadar büyürse, çap da aynı oranda büyür. Çemberin çevre uzunluğu ile eksen uzunluğu arasında tutarlı ölçümler yapabilmek için çemberin çevresi kaç farklı birimle ifade ediliyorsa, ekseni de aynı birimlerle ifade edilmelidir. Bu sayede çevre ile çap arasında ölçekli de olsa ölçümler yapabiliriz.\nÇevre ve çap aynı birimlerle ifade edildiği için, bu değerleri tek bir gösterimde birleştirebiliriz.\nBu birimlerin isimlerini değiştirmek, matematiği hiç bir şekilde etkilemez. Bu nedenle birine sure, diğerine derece, diğerine de ayet diyerek ölçümlerimize devam edelim.",
+      "defaultDurationSec": 56.9,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:1.5:Ve her çember, çevresiyle doğru orantılı bir çapa , yani eksene sahiptir. Yani çevre ne kadar büyürse, çap da aynı oranda büyür. Çemberin çevre uzunluğu ile eksen uzunluğu arasında tutarlı ölçümler yapabilmek için çemberin çevresi kaç farklı birimle ifade ediliyorsa, ekseni de aynı birimlerle ifade edilmelidir. Bu sayede çevre ile çap arasında ölçekli de olsa ölçümler yapabiliriz.|narrator:0.75:Çevre ve çap aynı birimlerle ifade edildiği için, bu değerleri tek bir gösterimde birleştirebiliriz.|narrator:1.2:Bu birimlerin isimlerini değiştirmek, matematiği hiç bir şekilde etkilemez. Bu nedenle birine sure, diğerine derece, diğerine de ayet diyerek ölçümlerimize devam edelim.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Ve her çember, çevresiyle doğru orantılı bir çapa , yani eksene sahiptir. Yani çevre ne kadar büyürse, çap da aynı oranda büyür. Çemberin çevre uzunluğu ile eksen uzunluğu arasında tutarlı ölçümler yapabilmek için çemberin çevresi kaç farklı birimle ifade ediliyorsa, ekseni de aynı birimlerle ifade edilmelidir. Bu sayede çevre ile çap arasında ölçekli de olsa ölçümler yapabiliriz.",
+          "customLabel": "Çevre ve Çap Doğru Orantısı",
+          "visualPhase": "s3-proportion-scale",
+          "pauseAfterSec": 1.5
+        },
+        {
+          "kind": "narrator",
+          "text": "Çevre ve çap aynı birimlerle ifade edildiği için, bu değerleri tek bir gösterimde birleştirebiliriz.",
+          "customLabel": "Birimleri Birleştirme",
+          "visualPhase": "s3-unit-merge",
+          "pauseAfterSec": 0.75
+        },
+        {
+          "kind": "narrator",
+          "text": "Bu birimlerin isimlerini değiştirmek, matematiği hiç bir şekilde etkilemez. Bu nedenle birine sure, diğerine derece, diğerine de ayet diyerek ölçümlerimize devam edelim.",
+          "customLabel": "Sure, Derece ve Ayet İsimleri",
+          "visualPhase": "s3-unit-names",
+          "pauseAfterSec": 1.2
+        }
+      ]
+    },
+    "scene-4": {
+      "narration": "Şimdi Kur'an ayetlerini, nüzul sırasına, yani indiriliş tertibine göre görselleştirelim. Altıbinikiyüzotuzaltının tam orta noktası, üç bin yüzonsekiz olur.\nYüz on dört sureyi elliyedişer surelik iki eşit parçaya ayırdığımızda, ilk elli yedi surede 2938, ikinci elli yedi surede ise 3298 ayet bulunduğunu görürüz.\nİki sayının da iki, üç, sekiz ve dokuz şeklinde aynı rakamlardan oluştuğuna, ve iki sayının da merkez noktası olan üçbinyüzonsekize yüzseksenbirim olacak şekilde eşit uzaklıkta bulunduğuna dikkat edin.\nŞimdi bu nüzul dağılımını çemberimizin çevresine ve çapına, matematiksel ilkelere bağlı kalarak yerleştirelim.\nÇemberimiz 6236 alt birimden oluştuğu için yarısı yani tam orta noktası da üçbinyüzonsekizdir.\nSıfırdan itibaren saymaya başladığımızda, ikibindokuzyüzotuzsekiz burada, \nüçbinikiyüzdoksansekiz de burada olur.\nHer iki noktanın merkez noktasına olan uzaklığı da 180 birimdir, onları da çember üzerine taşıyalım.\nÇevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük.\nO halde çevre üzerindeki bu ölçüleri çap üzerine de soldan sağa doğru yerleştirelim.\nŞimdi çevreye tekrar bakalım. Bir Merkez noktası ve 180 birimlik iki yay! Burada bize, 360 birimlik bir çember matematiğinin tarif edildiğini fark etmişsinizdir.\n2938 ve 3298 arasındaki tüm birimleri, sayılarının her ikisini de hesaba katarak saydığımızda, arada toplam 361 birim olduğunu görürüz. Ve 361, ondokuzun karesidir.  Şimdi devam edelim.\nÇevre üzerindeki bu ölçüler çap üzerinde de bulunduğuna göre, bu yayları, çevrenin ölçekli bir modeli olan çap üzerine taşıyıp, yayların ucunu biraz daha bükelim bakalım neler oluyor. Bu taşıma ve bükme işini, Necm Suresi'nde Muhammed aleyhisselama söylendiği gibi yapalım.",
+      "defaultDurationSec": 161.8,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:0.55:Şimdi Kur'an ayetlerini, nüzul sırasına, yani indiriliş tertibine göre görselleştirelim. Altıbinikiyüzotuzaltının tam orta noktası, üç bin yüzonsekiz olur.|narrator:0.55:Yüz on dört sureyi elliyedişer surelik iki eşit parçaya ayırdığımızda, ilk elli yedi surede 2938, ikinci elli yedi surede ise 3298 ayet bulunduğunu görürüz.|narrator:0.75:İki sayının da iki, üç, sekiz ve dokuz şeklinde aynı rakamlardan oluştuğuna, ve iki sayının da merkez noktası olan üçbinyüzonsekize yüzseksenbirim olacak şekilde eşit uzaklıkta bulunduğuna dikkat edin.|narrator:0.55:Şimdi bu nüzul dağılımını çemberimizin çevresine ve çapına, matematiksel ilkelere bağlı kalarak yerleştirelim.|narrator:0.3:Çemberimiz 6236 alt birimden oluştuğu için yarısı yani tam orta noktası da üçbinyüzonsekizdir.|narrator:0.45:Sıfırdan itibaren saymaya başladığımızda, ikibindokuzyüzotuzsekiz burada,|narrator:0.65:üçbinikiyüzdoksansekiz de burada olur.|narrator:0.35:Her iki noktanın merkez noktasına olan uzaklığı da 180 birimdir, onları da çember üzerine taşıyalım.|narrator:0.75:Çevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük. O halde çevre üzerindeki bu ölçüleri çap üzerine de soldan sağa doğru yerleştirelim.|narrator:0.55:Şimdi çevreye tekrar bakalım. Bir Merkez noktası ve 180 birimlik iki yay! Burada bize, 360 birimlik bir çember matematiğinin tarif edildiğini fark etmişsinizdir.|narrator::2938 ve 3298 arasındaki tüm birimleri, sayılarının her ikisini de hesaba katarak saydığımızda, arada toplam 361 birim olduğunu görürüz. Ve 361, ondokuzun karesidir.  Şimdi devam edelim.|narrator:1.4:Çevre üzerindeki bu ölçüler çap üzerinde de bulunduğuna göre, bu yayları, çevrenin ölçekli bir modeli olan çap üzerine taşıyıp, yayların ucunu biraz daha bükelim bakalım neler oluyor. Bu taşıma ve bükme işini, Necm Suresi'nde Muhammed aleyhisselama söylendiği gibi yapalım.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Şimdi Kur'an ayetlerini, nüzul sırasına, yani indiriliş tertibine göre görselleştirelim. Altıbinikiyüzotuzaltının tam orta noktası, üç bin yüzonsekiz olur.",
+          "visualPhase": "s4-single-bar",
+          "pauseAfterSec": 0.55
+        },
+        {
+          "kind": "narrator",
+          "text": "Yüz on dört sureyi elliyedişer surelik iki eşit parçaya ayırdığımızda, ilk elli yedi surede 2938, ikinci elli yedi surede ise 3298 ayet bulunduğunu görürüz.",
+          "visualPhase": "s4-bar-split-halves",
+          "pauseAfterSec": 0.55
+        },
+        {
+          "kind": "narrator",
+          "text": "İki sayının da iki, üç, sekiz ve dokuz şeklinde aynı rakamlardan oluştuğuna, ve iki sayının da merkez noktası olan üçbinyüzonsekize yüzseksenbirim olacak şekilde eşit uzaklıkta bulunduğuna dikkat edin.",
+          "visualPhase": "s4-mark-180-equal",
+          "pauseAfterSec": 0.75
+        },
+        {
+          "kind": "narrator",
+          "text": "Şimdi bu nüzul dağılımını çemberimizin çevresine ve çapına, matematiksel ilkelere bağlı kalarak yerleştirelim.",
+          "visualPhase": "s4-circle-intro",
+          "pauseAfterSec": 0.55
+        },
+        {
+          "kind": "narrator",
+          "text": "Çemberimiz 6236 alt birimden oluştuğu için yarısı yani tam orta noktası da üçbinyüzonsekizdir.",
+          "visualPhase": "s4-circle-3118-lift",
+          "pauseAfterSec": 0.3
+        },
+        {
+          "kind": "narrator",
+          "text": "Sıfırdan itibaren saymaya başladığımızda, ikibindokuzyüzotuzsekiz burada, ",
+          "customLabel": "2938 Noktasının Yerleşimi",
+          "visualPhase": "s4-circle-3118-land",
+          "pauseAfterSec": 0.45
+        },
+        {
+          "kind": "narrator",
+          "text": "üçbinikiyüzdoksansekiz de burada olur.",
+          "customLabel": "3298 Noktasının Yerleşimi",
+          "visualPhase": "s4-circle-3118-land-ek-1",
+          "pauseAfterSec": 0.65
+        },
+        {
+          "kind": "narrator",
+          "text": "Her iki noktanın merkez noktasına olan uzaklığı da 180 birimdir, onları da çember üzerine taşıyalım.",
+          "customLabel": "180 Birim Yayların Yerleşimi",
+          "visualPhase": "s4-circle-6236",
+          "pauseAfterSec": 0.35
+        },
+        {
+          "kind": "narrator",
+          "text": "Çevre ile çapın birbiriyle orantılı aynı birimlere sahip olduğunu az önce görmüştük.\nO halde çevre üzerindeki bu ölçüleri çap üzerine de soldan sağa doğru yerleştirelim.",
+          "customLabel": "Ölçülerin Çap Üzerine Alınması",
+          "visualPhase": "s4-circle-6236-ek-1",
+          "pauseAfterSec": 0.75
+        },
+        {
+          "kind": "narrator",
+          "text": "Şimdi çevreye tekrar bakalım. Bir Merkez noktası ve 180 birimlik iki yay! Burada bize, 360 birimlik bir çember matematiğinin tarif edildiğini fark etmişsinizdir.",
+          "customLabel": "Çevre 360 Matematik Vurgusu",
+          "visualPhase": "s4-axis-focus",
+          "pauseAfterSec": 0.55
+        },
+        {
+          "kind": "narrator",
+          "text": "2938 ve 3298 arasındaki tüm birimleri, sayılarının her ikisini de hesaba katarak saydığımızda, arada toplam 361 birim olduğunu görürüz. Ve 361, ondokuzun karesidir.  Şimdi devam edelim.",
+          "customLabel": "Çevre 360 Matematik Vurgusu · Ek 1",
+          "visualPhase": "s4-axis-focus-ek-1"
+        },
+        {
+          "kind": "narrator",
+          "text": "Çevre üzerindeki bu ölçüler çap üzerinde de bulunduğuna göre, bu yayları, çevrenin ölçekli bir modeli olan çap üzerine taşıyıp, yayların ucunu biraz daha bükelim bakalım neler oluyor. Bu taşıma ve bükme işini, Necm Suresi'nde Muhammed aleyhisselama söylendiği gibi yapalım.",
+          "customLabel": "Yayların Çapa Taşınması ve Bükülmesi",
+          "visualPhase": "s4-axis-slide",
+          "pauseAfterSec": 1.4
+        }
+      ]
+    },
+    "scene-5": {
+      "narration": "O en yüksek ufuktaydı.\n\"Derken yaklaştı.\"\n\"sonra sarktı.\"\n\"İki yay kadar\",\n\"hatta daha da yakın.\"\n\"Böylece kuluna vahyedeceğini vahyetti.\"\n\"Gözünün gördüğünü gönlü yalanlamadı.\"\n\"Gördüğü konusunda yine de onunla tartışacak mısınız.\"\n\"Göz kaymadı ve sınırı aşmadı.\"\n\"Andolsun Rabbinin en büyük ayetlerinden birini gördü.\"\nNecm Suresi'nin ilk 18 ayetinde bu geometrinin Muhammed aleyhisselama gökyüzünde gösterildiği anlatılır ve Sekar da 18 basamaktır.\nVe on sekizinci ayetteki ifadeye dikkat edin. 'Rabbinin en büyük ayetlerinden biri.'\nBu 'en büyük ayetler' ifadesi Kur'an'da Musa aleyhisselamın Firavun'a gösterdiği şeyler için de kullanılır. Yani bu geometri ve arkasındaki matematik Musa aleyhisselama da gösterildi. Bu konuya ilerde değinmek üzere şimdi asıl konumuza devam edelim.\nYani çevre üzerindeki iki bin dokuz yüz otuz sekiz ve üç bin iki yüz doksan sekiz yaylarının kopyalarını eksen üzerindeki aynı noktalara taşıyıp bu yayları tıpkı Necm Suresi'nde ifade edildiği gibi iki yay kadar hatta daha yakın olacak şekilde büktüğümüzde, tam merkezde 360 birimlik kusursuz bir çember olduğunu görürüz.",
+      "defaultDurationSec": 114.8,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:1.4:pb1.8:O en yüksek ufuktaydı.|narrator:1.5:\"Derken yaklaştı.\"|narrator:1.4:\"sonra sarktı.\"|narrator:0.9:\"İki yay kadar\",|narrator:2.2:\"hatta daha da yakın.\"|narrator:0.6:\"Böylece kuluna vahyedeceğini vahyetti.\"|narrator:0.6:\"Gözünün gördüğünü gönlü yalanlamadı.\"|narrator:3.6:\"Gördüğü konusunda yine de onunla tartışacak mısınız.\"|narrator:1.5:\"Göz kaymadı ve sınırı aşmadı.\"|narrator:1.4:\"Andolsun Rabbinin en büyük ayetlerinden birini gördü.\"|narrator:1.1:Necm Suresi'nin ilk 18 ayetinde bu geometrinin Muhammed aleyhisselama gökyüzünde gösterildiği anlatılır ve Sekar da 18 basamaktır.|narrator:1:Ve on sekizinci ayetteki ifadeye dikkat edin. 'Rabbinin en büyük ayetlerinden biri.'|narrator:1.4:Bu 'en büyük ayetler' ifadesi Kur'an'da Musa aleyhisselamın Firavun'a gösterdiği şeyler için de kullanılır. Yani bu geometri ve arkasındaki matematik Musa aleyhisselama da gösterildi. Bu konuya ilerde değinmek üzere şimdi asıl konumuza devam edelim.|narrator:2.8:Yani çevre üzerindeki iki bin dokuz yüz otuz sekiz ve üç bin iki yüz doksan sekiz yaylarının kopyalarını eksen üzerindeki aynı noktalara taşıyıp bu yayları tıpkı Necm Suresi'nde ifade edildiği gibi iki yay kadar hatta daha yakın olacak şekilde büktüğümüzde, tam merkezde 360 birimlik kusursuz bir çember olduğunu görürüz.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "O en yüksek ufuktaydı.",
+          "visualPhase": "necm-7",
+          "pauseBeforeSec": 1.8,
+          "pauseAfterSec": 1.4
+        },
+        {
+          "kind": "narrator",
+          "text": "\"Derken yaklaştı.\"",
+          "visualPhase": "necm-8-approach",
+          "pauseAfterSec": 1.5
+        },
+        {
+          "kind": "narrator",
+          "text": "\"sonra sarktı.\"",
+          "visualPhase": "necm-8-hang",
+          "pauseAfterSec": 1.4
+        },
+        {
+          "kind": "narrator",
+          "text": "\"İki yay kadar\",",
+          "visualPhase": "necm-two-bows",
+          "pauseAfterSec": 0.9
+        },
+        {
+          "kind": "narrator",
+          "text": "\"hatta daha da yakın.\"",
+          "visualPhase": "necm-closer",
+          "pauseAfterSec": 2.2
+        },
+        {
+          "kind": "narrator",
+          "text": "\"Böylece kuluna vahyedeceğini vahyetti.\"",
+          "visualPhase": "necm-10",
+          "pauseAfterSec": 0.6
+        },
+        {
+          "kind": "narrator",
+          "text": "\"Gözünün gördüğünü gönlü yalanlamadı.\"",
+          "visualPhase": "necm-11",
+          "pauseAfterSec": 0.6
+        },
+        {
+          "kind": "narrator",
+          "text": "\"Gördüğü konusunda yine de onunla tartışacak mısınız.\"",
+          "visualPhase": "necm-12",
+          "pauseAfterSec": 3.6
+        },
+        {
+          "kind": "narrator",
+          "text": "\"Göz kaymadı ve sınırı aşmadı.\"",
+          "visualPhase": "necm-17",
+          "pauseAfterSec": 1.5
+        },
+        {
+          "kind": "narrator",
+          "text": "\"Andolsun Rabbinin en büyük ayetlerinden birini gördü.\"",
+          "visualPhase": "necm-18",
+          "pauseAfterSec": 1.4
+        },
+        {
+          "kind": "narrator",
+          "text": "Necm Suresi'nin ilk 18 ayetinde bu geometrinin Muhammed aleyhisselama gökyüzünde gösterildiği anlatılır ve Sekar da 18 basamaktır.",
+          "visualPhase": "necm-sekar-18",
+          "pauseAfterSec": 1.1
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve on sekizinci ayetteki ifadeye dikkat edin. 'Rabbinin en büyük ayetlerinden biri.'",
+          "visualPhase": "necm-phrase-18",
+          "pauseAfterSec": 1
+        },
+        {
+          "kind": "narrator",
+          "text": "Bu 'en büyük ayetler' ifadesi Kur'an'da Musa aleyhisselamın Firavun'a gösterdiği şeyler için de kullanılır. Yani bu geometri ve arkasındaki matematik Musa aleyhisselama da gösterildi. Bu konuya ilerde değinmek üzere şimdi asıl konumuza devam edelim.",
+          "visualPhase": "necm-musa",
+          "pauseAfterSec": 1.4
+        },
+        {
+          "kind": "narrator",
+          "text": "Yani çevre üzerindeki iki bin dokuz yüz otuz sekiz ve üç bin iki yüz doksan sekiz yaylarının kopyalarını eksen üzerindeki aynı noktalara taşıyıp bu yayları tıpkı Necm Suresi'nde ifade edildiği gibi iki yay kadar hatta daha yakın olacak şekilde büktüğümüzde, tam merkezde 360 birimlik kusursuz bir çember olduğunu görürüz.",
+          "visualPhase": "necm-inner-360",
+          "pauseAfterSec": 2.8
+        }
+      ]
+    },
+    "scene-6": {
+      "narration": "Görüleceği üzere nüzul sırasına göre dizilmiş Kur'an ayetlerinin matematiği, bize merkezde üç yüz altmış birimlik bir çember olduğunu gösteriyor. Merkezdeki 360 birimlik bu çember, aslında bütün çemberlerin 360 birim olarak ifade edilebileceğini bize söyler.\nYani çemberin iç açılarının neden 360 olduğunu artık öğrendiniz.",
+      "defaultDurationSec": 29.9,
+      "hideWatermark": true,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Görüleceği üzere nüzul sırasına göre dizilmiş Kur'an ayetlerinin matematiği, bize merkezde üç yüz altmış birimlik bir çember olduğunu gösteriyor. Merkezdeki 360 birimlik bu çember, aslında bütün çemberlerin 360 birim olarak ifade edilebileceğini bize söyler.\nYani çemberin iç açılarının neden 360 olduğunu artık öğrendiniz.",
+          "visualPhase": "s6-inner-model",
+          "pauseAfterSec": 1
+        }
+      ]
+    },
+    "scene-7": {
+      "narration": "Merkezdeki çember 360 birim ile ifade ediliyorsa, matematiksel tutarlılığı korumak için çevredeki çemberin de 360 birim ile ifade edilmesi gerekir. Biz bunu en başta yapmıştık.\nDaha önce çevre ile çap arasındaki uyumu sağlamak için çap üzerinde belirlediğimiz 114 birim, yani 114 sure de halen yerinde duruyor.\nVe geriye, çemberin çevresindeki üç yüz altmışı, çapındaki yüz on dörde bölmek kalıyor.\nVe işte başlangıcı otuz bir, bitişi yirmi altı olan ve Müddessir otuz bir ve Bakara yirmi altı ayetlerinde Allah'ın vermek istediği örnek. Yani SEKAR. Diğer adıyla on dokuz.\notuzbir, elliyedi, seksendokuz, kırkyedi, otuzaltı, seksendört, yirmibir, sıfırbeş ve yirmi altı.\nVe tekrarlayan sonraki basamaklar.\nYani Kur'an sadece altıbinikiyüzotuzaltı ayet olarak değil, ilk elliyedi surede ikibindokuzyüzotuzsekiz, ikinci elliyedi surede üçbinikiyüzdoksansekiz ayet olacak şekilde de mühürlenmiş. Eğer Kur'an'da artı eksi 1 ayet farkı olsaydı, veya nüzul tertibindeki sayılardan biri biraz farklı olsaydı, bu matematik asla ortaya çıkamazdı.\nVe işte size bu geometrinin önceki kitaplarda da bulunduğuna işaret eden ve kendisi de toplam on dokuz ayetten oluşan Âlâ Suresi'nin son iki, yani onsekiz ve ondokuzuncu ayetleri: Bunlar, önceki sayfalarda da vardır. İbrahim ve Musa'nın sayfalarında. \"Sekarın son basamağı onsekiz ve tekrarlamaya başladığı basamak, ondokuz\". Bunlar önceki sayfalarda da vardır diyor Rahman. Başka ne desin!",
+      "defaultDurationSec": 128.4,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:0.15:Merkezdeki çember 360 birim ile ifade ediliyorsa, matematiksel tutarlılığı korumak için çevredeki çemberin de 360 birim ile ifade edilmesi gerekir. Biz bunu en başta yapmıştık.|narrator:0.65:Daha önce çevre ile çap arasındaki uyumu sağlamak için çap üzerinde belirlediğimiz 114 birim, yani 114 sure de halen yerinde duruyor.|narrator:0.65:Ve geriye, çemberin çevresindeki üç yüz altmışı, çapındaki yüz on dörde bölmek kalıyor.|narrator:0.7:Ve işte başlangıcı otuz bir, bitişi yirmi altı olan ve Müddessir otuz bir ve Bakara yirmi altı ayetlerinde Allah'ın vermek istediği örnek. Yani SEKAR. Diğer adıyla on dokuz.|narrator:1.5:cp:otuzbir, elliyedi, seksendokuz, kırkyedi, otuzaltı, seksendört, yirmibir, sıfırbeş ve yirmi altı.|narrator:2.2:Ve tekrarlayan sonraki basamaklar.|narrator:1.5:Yani Kur'an sadece altıbinikiyüzotuzaltı ayet olarak değil, ilk elliyedi surede ikibindokuzyüzotuzsekiz, ikinci elliyedi surede üçbinikiyüzdoksansekiz ayet olacak şekilde de mühürlenmiş. Eğer Kur'an'da artı eksi 1 ayet farkı olsaydı, veya nüzul tertibindeki sayılardan biri biraz farklı olsaydı, bu matematik asla ortaya çıkamazdı.|narrator:1.5:Ve işte size bu geometrinin önceki kitaplarda da bulunduğuna işaret eden ve kendisi de toplam on dokuz ayetten oluşan Âlâ Suresi'nin son iki, yani onsekiz ve ondokuzuncu ayetleri: Bunlar, önceki sayfalarda da vardır. İbrahim ve Musa'nın sayfalarında. \"Sekarın son basamağı onsekiz ve tekrarlamaya başladığı basamak, ondokuz\". Bunlar önceki sayfalarda da vardır diyor Rahman. Başka ne desin!",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Merkezdeki çember 360 birim ile ifade ediliyorsa, matematiksel tutarlılığı korumak için çevredeki çemberin de 360 birim ile ifade edilmesi gerekir. Biz bunu en başta yapmıştık.",
+          "visualPhase": "s7-intro-rays-pre",
+          "pauseAfterSec": 0.15
+        },
+        {
+          "kind": "narrator",
+          "text": "Daha önce çevre ile çap arasındaki uyumu sağlamak için çap üzerinde belirlediğimiz 114 birim, yani 114 sure de halen yerinde duruyor.",
+          "visualPhase": "s7-intro-114",
+          "pauseAfterSec": 0.65
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve geriye, çemberin çevresindeki üç yüz altmışı, çapındaki yüz on dörde bölmek kalıyor.",
+          "visualPhase": "s7-ratio-setup",
+          "pauseAfterSec": 0.65
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve işte başlangıcı otuz bir, bitişi yirmi altı olan ve Müddessir otuz bir ve Bakara yirmi altı ayetlerinde Allah'ın vermek istediği örnek. Yani SEKAR. Diğer adıyla on dokuz.",
+          "visualPhase": "s7-seal-31-26",
+          "pauseAfterSec": 0.7
+        },
+        {
+          "kind": "narrator",
+          "text": "otuzbir, elliyedi, seksendokuz, kırkyedi, otuzaltı, seksendört, yirmibir, sıfırbeş ve yirmi altı.",
+          "visualPhase": "s7-sekar-digits",
+          "compactInternalPauses": true,
+          "pauseAfterSec": 1.5
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve tekrarlayan sonraki basamaklar.",
+          "customLabel": "Devirli Tekrarlayan Basamaklar",
+          "visualPhase": "s7-sekar-digits-ek-1",
+          "pauseAfterSec": 2.2
+        },
+        {
+          "kind": "narrator",
+          "text": "Yani Kur'an sadece altıbinikiyüzotuzaltı ayet olarak değil, ilk elliyedi surede ikibindokuzyüzotuzsekiz, ikinci elliyedi surede üçbinikiyüzdoksansekiz ayet olacak şekilde de mühürlenmiş. Eğer Kur'an'da artı eksi 1 ayet farkı olsaydı, veya nüzul tertibindeki sayılardan biri biraz farklı olsaydı, bu matematik asla ortaya çıkamazdı.",
+          "visualPhase": "s7-seal-2938-3298",
+          "pauseAfterSec": 1.5
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve işte size bu geometrinin önceki kitaplarda da bulunduğuna işaret eden ve kendisi de toplam on dokuz ayetten oluşan Âlâ Suresi'nin son iki, yani onsekiz ve ondokuzuncu ayetleri: Bunlar, önceki sayfalarda da vardır. İbrahim ve Musa'nın sayfalarında. \"Sekarın son basamağı onsekiz ve tekrarlamaya başladığı basamak, ondokuz\". Bunlar önceki sayfalarda da vardır diyor Rahman. Başka ne desin!",
+          "customLabel": "Âlâ 18-19 ve Önceki Sayfalar",
+          "visualPhase": "s7-ala-18-19",
+          "pauseAfterSec": 1.5
+        }
+      ]
+    },
+    "scene-8": {
+      "narration": "Ve bu sayının sadece Kur'an'da değil, önceki kitaplarda da bulunduğunu ve matematiksel bir tasdik mekanizması olduğunu anlatan otuzbir numaralı bir başka ayet. \"Kendinden öncekileri tasdik edici olarak sana kitaptan vahyettiğimiz, gerçeğin ta kendisidir. Şüphesiz Allah, haber alandır, görendir\". Fatır otuz bir.\nŞimdi \"Allah bu örnekle ne demek istedi\" sözünün geçtiği iki ayetten biri olan Bakara Suresi'nin yirmi altıncı ayetine biraz daha yakından bakalım:\nAyetin tamamı şöyle:\nŞüphesiz Allah bir sivrisineği de, ondan daha üstün olanı da örnek vermekten çekinmez. Böylece inananlar, kuşkusuz bunun Rablerinden gelen bir gerçek olduğunu bilirler.\nİnkârcılar ise, 'Allah bu örnekle ne demek istedi' derler. Oysa Allah bununla birçoğunu saptırır, birçoğunu da hidayete erdirir. Ancak O, fasıklardan başkasını saptırmaz. Bakara yirmi altı.",
+      "defaultDurationSec": 72.5,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:2:Ve bu sayının sadece Kur'an'da değil, önceki kitaplarda da bulunduğunu ve matematiksel bir tasdik mekanizması olduğunu anlatan otuzbir numaralı bir başka ayet. \"Kendinden öncekileri tasdik edici olarak sana kitaptan vahyettiğimiz, gerçeğin ta kendisidir. Şüphesiz Allah, haber alandır, görendir\". Fatır otuz bir.|narrator:0.6:Şimdi \"Allah bu örnekle ne demek istedi\" sözünün geçtiği iki ayetten biri olan Bakara Suresi'nin yirmi altıncı ayetine biraz daha yakından bakalım: Ayetin tamamı şöyle:|narrator:1.2:Şüphesiz Allah bir sivrisineği de, ondan daha üstün olanı da örnek vermekten çekinmez. Böylece inananlar, kuşkusuz bunun Rablerinden gelen bir gerçek olduğunu bilirler. İnkârcılar ise, 'Allah bu örnekle ne demek istedi' derler. Oysa Allah bununla birçoğunu saptırır, birçoğunu da hidayete erdirir. Ancak O, fasıklardan başkasını saptırmaz. Bakara yirmi altı.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Ve bu sayının sadece Kur'an'da değil, önceki kitaplarda da bulunduğunu ve matematiksel bir tasdik mekanizması olduğunu anlatan otuzbir numaralı bir başka ayet. \"Kendinden öncekileri tasdik edici olarak sana kitaptan vahyettiğimiz, gerçeğin ta kendisidir. Şüphesiz Allah, haber alandır, görendir\". Fatır otuz bir.",
+          "customLabel": "Fatır 31 Tasdik Ayeti",
+          "visualPhase": "s8-fatir-31",
+          "pauseAfterSec": 2
+        },
+        {
+          "kind": "narrator",
+          "text": "Şimdi \"Allah bu örnekle ne demek istedi\" sözünün geçtiği iki ayetten biri olan Bakara Suresi'nin yirmi altıncı ayetine biraz daha yakından bakalım:\nAyetin tamamı şöyle:",
+          "customLabel": "Bakara 26'ya Yakın Bakış",
+          "visualPhase": "s8-bakara-26-intro",
+          "pauseAfterSec": 0.6
+        },
+        {
+          "kind": "narrator",
+          "text": "Şüphesiz Allah bir sivrisineği de, ondan daha üstün olanı da örnek vermekten çekinmez. Böylece inananlar, kuşkusuz bunun Rablerinden gelen bir gerçek olduğunu bilirler.\nİnkârcılar ise, 'Allah bu örnekle ne demek istedi' derler. Oysa Allah bununla birçoğunu saptırır, birçoğunu da hidayete erdirir. Ancak O, fasıklardan başkasını saptırmaz. Bakara yirmi altı.",
+          "customLabel": "Bakara 26 Tam Ayet Metni",
+          "visualPhase": "s8-bakara-26-verse",
+          "pauseAfterSec": 1.2
+        }
+      ]
+    },
+    "scene-9": {
+      "narration": "26 numaralı bu ayette çok küçük bir şeyin örnek verildiği ve bundan daha üstün olan başka bir şeyin de varlığından söz edildiğine dikkat edin.\nBurada kullanılan \"fevkahaa\" kelimesidir. Fevkahaa, ondan daha büyük, ondan daha üstün gibi anlamlara gelir, Türkçeye dahi geçmiştir. En iyisini, en üstününü ifade etmek için Fevkalâde deriz mesela.\nVe Sekar'ı incelediğimizde otuz bir sayısının konumunun, yirmi altı sayısının konumundan trilyonlarca kat daha büyük bir basamak değerine sahip olduğunu görüyoruz.\nYani Allah'ın bu örnekle Sekar'ı ve onun ilk ve son basamaklarını kastettiğini anlıyoruz.",
+      "defaultDurationSec": 51.5,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:1:26 numaralı bu ayette çok küçük bir şeyin örnek verildiği ve bundan daha üstün olan başka bir şeyin de varlığından söz edildiğine dikkat edin. Burada kullanılan \"fevkahaa\" kelimesidir. Fevkahaa, ondan daha büyük, ondan daha üstün gibi anlamlara gelir, Türkçeye dahi geçmiştir. En iyisini, en üstününü ifade etmek için Fevkalâde deriz mesela.|narrator:1.2:Ve Sekar'ı incelediğimizde otuz bir sayısının konumunun, yirmi altı sayısının konumundan trilyonlarca kat daha büyük bir basamak değerine sahip olduğunu görüyoruz. Yani Allah'ın bu örnekle Sekar'ı ve onun ilk ve son basamaklarını kastettiğini anlıyoruz.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "26 numaralı bu ayette çok küçük bir şeyin örnek verildiği ve bundan daha üstün olan başka bir şeyin de varlığından söz edildiğine dikkat edin.\nBurada kullanılan \"fevkahaa\" kelimesidir. Fevkahaa, ondan daha büyük, ondan daha üstün gibi anlamlara gelir, Türkçeye dahi geçmiştir. En iyisini, en üstününü ifade etmek için Fevkalâde deriz mesela.",
+          "customLabel": "Fevkaha Kelimesinin Anlamı",
+          "visualPhase": "s9-bakara-fevkaha",
+          "pauseAfterSec": 1
+        },
+        {
+          "kind": "narrator",
+          "text": "Ve Sekar'ı incelediğimizde otuz bir sayısının konumunun, yirmi altı sayısının konumundan trilyonlarca kat daha büyük bir basamak değerine sahip olduğunu görüyoruz.\nYani Allah'ın bu örnekle Sekar'ı ve onun ilk ve son basamaklarını kastettiğini anlıyoruz.",
+          "customLabel": "Basamak Değeri: 31 ve 26",
+          "visualPhase": "s9-sekar-place-value",
+          "pauseAfterSec": 1.2
+        }
+      ]
+    },
+    "scene-10": {
+      "narration": "Peki Bakara yirmi altıda başka ne söyleniyor?\nBöylece inananlar, kuşkusuz bunun Rablerinden gelen bir gerçek olduğunu bilirler.\nYani bu bilgiden önce kitabın Allah'dan olduğuna zaten inananlar, bunun Rablerinden gelen matematiksel bir kanıt olduğunu da anlarlar ve kalpleri yatışır, mutmain olurlar deniliyor.\nBuna benzer ifadeler, yine Müddessir otuz birde de geçer. Orada da Sekar'ın ne işe yarayacağı hakkında bilgi verilirken, \"kitap verilenler de kesin bir bilgiyle inansın, iman edenlerin de imanları artsın, kitap verilenler ve inananlar kuşkuya kapılmasın\" ifadelerine yer verilir. Bakara 26 ile ne kadar benzer değil mi?\nMüddessir otuzbirdeki kitap verilenler ifadesinden kast edilen, Yahudi ve Hristiyanlardır. Ayetin bu cümleleri, bu matematiğin, yani Sekar'ın, Yahudi ve Hristiyanların da Kur'an hakkındaki şüphelerini gidereceğini ifade ediyor. \nFatır otuz birdeki ifadeyi hatırlayın: \"sana kitaptan vahyettiğimiz, gerçeğin ta kendisidir\".\nVe yine Fatır Suresi'nin ondokuzuncu ayetini. \"Görenle görmeyen bir değildir.\nFatır Suresi'nin otuzbirinci ayetinde bunun gerçek olduğu haber verilirken, aynı surenin ondokuzuncu ayetine bu gerçeği görenlerin ve göremeyenlerin olacağı ve bunların Allah katında bir olmayacağı da haber veriliyor. \nYine Bakara yirmi altıda \"(Allah) bununla birçoğunu saptırır, birçoğunu da hidayet eder\" denilirken, harfi harfine aynı olmasa da Müddessir otuz birde de benzer bir ifadeyle \"Böylece Allah dilediğini saptırır, dilediğini hidayet eder\" şeklinde benzer ifadeler kullanılır.\nYani bu Sekar ve onun matematiğinin bir takım insanların sapmasına, bir takım insanların da hidayetine vesile olma özelliğine sahip olduğu haber veriliyor.\nİnkârcıların da zaten \"Allah bu örnekle ne demek istedi\" diyerek örneği anlamak istemeyeceklerini, küçümseyeceklerini haber veriyor.",
+      "defaultDurationSec": 154.9,
+      "hideWatermark": true,
+      "lastGeneratedSignature": "sig-eleven-v1::eleven_multilingual_v2::env:i6R4vMs6x0h8Fiv7b1NI::env:i6R4vMs6x0h8Fiv7b1NI::narrator:0.65:Peki Bakara yirmi altıda başka ne söyleniyor? Böylece inananlar, kuşkusuz bunun Rablerinden gelen bir gerçek olduğunu bilirler. Yani bu bilgiden önce kitabın Allah'dan olduğuna zaten inananlar, bunun Rablerinden gelen matematiksel bir kanıt olduğunu da anlarlar ve kalpleri yatışır, mutmain olurlar deniliyor.|narrator:0.9:Buna benzer ifadeler, yine Müddessir otuz birde de geçer. Orada da Sekar'ın ne işe yarayacağı hakkında bilgi verilirken, \"kitap verilenler de kesin bir bilgiyle inansın, iman edenlerin de imanları artsın, kitap verilenler ve inananlar kuşkuya kapılmasın\" ifadelerine yer verilir. Bakara 26 ile ne kadar benzer değil mi?|narrator:0.6:Müddessir otuzbirdeki kitap verilenler ifadesinden kast edilen, Yahudi ve Hristiyanlardır. Ayetin bu cümleleri, bu matematiğin, yani Sekar'ın, Yahudi ve Hristiyanların da Kur'an hakkındaki şüphelerini gidereceğini ifade ediyor.|narrator:0.6:Fatır otuz birdeki ifadeyi hatırlayın: \"sana kitaptan vahyettiğimiz, gerçeğin ta kendisidir\". Ve yine Fatır Suresi'nin ondokuzuncu ayetini. \"Görenle görmeyen bir değildir. Fatır Suresi'nin otuzbirinci ayetinde bunun gerçek olduğu haber verilirken, aynı surenin ondokuzuncu ayetine bu gerçeği görenlerin ve göremeyenlerin olacağı ve bunların Allah katında bir olmayacağı da haber veriliyor.|narrator:0.9:Yine Bakara yirmi altıda \"(Allah) bununla birçoğunu saptırır, birçoğunu da hidayet eder\" denilirken, harfi harfine aynı olmasa da Müddessir otuz birde de benzer bir ifadeyle \"Böylece Allah dilediğini saptırır, dilediğini hidayet eder\" şeklinde benzer ifadeler kullanılır. Yani bu Sekar ve onun matematiğinin bir takım insanların sapmasına, bir takım insanların da hidayetine vesile olma özelliğine sahip olduğu haber veriliyor.|narrator:2.8:İnkârcıların da zaten \"Allah bu örnekle ne demek istedi\" diyerek örneği anlamak istemeyeceklerini, küçümseyeceklerini haber veriyor.",
+      "lastGeneratedVoiceId": "i6R4vMs6x0h8Fiv7b1NI",
+      "lastGeneratedModel": "eleven_multilingual_v2",
+      "lastGeneratedSpeed": 1,
+      "customSegments": [
+        {
+          "kind": "narrator",
+          "text": "Peki Bakara yirmi altıda başka ne söyleniyor?\nBöylece inananlar, kuşkusuz bunun Rablerinden gelen bir gerçek olduğunu bilirler.\nYani bu bilgiden önce kitabın Allah'dan olduğuna zaten inananlar, bunun Rablerinden gelen matematiksel bir kanıt olduğunu da anlarlar ve kalpleri yatışır, mutmain olurlar deniliyor.",
+          "customLabel": "İnananların Kesin Bilgisi (Bakara 26)",
+          "visualPhase": "s10-belief-bakara-26",
+          "pauseAfterSec": 0.65
+        },
+        {
+          "kind": "narrator",
+          "text": "Buna benzer ifadeler, yine Müddessir otuz birde de geçer. Orada da Sekar'ın ne işe yarayacağı hakkında bilgi verilirken, \"kitap verilenler de kesin bir bilgiyle inansın, iman edenlerin de imanları artsın, kitap verilenler ve inananlar kuşkuya kapılmasın\" ifadelerine yer verilir. Bakara 26 ile ne kadar benzer değil mi?",
+          "customLabel": "Müddessir 31 ve Fatır 31 Tasdiki",
+          "visualPhase": "s10-belief-muddessir-fatir",
+          "pauseAfterSec": 0.9
+        },
+        {
+          "kind": "narrator",
+          "text": "Müddessir otuzbirdeki kitap verilenler ifadesinden kast edilen, Yahudi ve Hristiyanlardır. Ayetin bu cümleleri, bu matematiğin, yani Sekar'ın, Yahudi ve Hristiyanların da Kur'an hakkındaki şüphelerini gidereceğini ifade ediyor. ",
+          "customLabel": "Müddessir 31 ve Fatır 31 Tasdiki · Ek 1",
+          "visualPhase": "s10-belief-muddessir-fatir-ek-1",
+          "pauseAfterSec": 0.6
+        },
+        {
+          "kind": "narrator",
+          "text": "Fatır otuz birdeki ifadeyi hatırlayın: \"sana kitaptan vahyettiğimiz, gerçeğin ta kendisidir\".\nVe yine Fatır Suresi'nin ondokuzuncu ayetini. \"Görenle görmeyen bir değildir.\nFatır Suresi'nin otuzbirinci ayetinde bunun gerçek olduğu haber verilirken, aynı surenin ondokuzuncu ayetine bu gerçeği görenlerin ve göremeyenlerin olacağı ve bunların Allah katında bir olmayacağı da haber veriliyor. ",
+          "customLabel": "Müddessir 31 ve Fatır 31 Tasdiki · Ek 2",
+          "visualPhase": "s10-belief-muddessir-fatir-ek-2",
+          "pauseAfterSec": 0.6
+        },
+        {
+          "kind": "narrator",
+          "text": "Yine Bakara yirmi altıda \"(Allah) bununla birçoğunu saptırır, birçoğunu da hidayet eder\" denilirken, harfi harfine aynı olmasa da Müddessir otuz birde de benzer bir ifadeyle \"Böylece Allah dilediğini saptırır, dilediğini hidayet eder\" şeklinde benzer ifadeler kullanılır.\nYani bu Sekar ve onun matematiğinin bir takım insanların sapmasına, bir takım insanların da hidayetine vesile olma özelliğine sahip olduğu haber veriliyor.",
+          "customLabel": "Hidayet ve Saptırma Vurgusu",
+          "visualPhase": "s10-guidance-misguidance",
+          "pauseAfterSec": 0.9
+        },
+        {
+          "kind": "narrator",
+          "text": "İnkârcıların da zaten \"Allah bu örnekle ne demek istedi\" diyerek örneği anlamak istemeyeceklerini, küçümseyeceklerini haber veriyor.",
+          "customLabel": "İnkârcıların Tutumu ve Kapanış",
+          "visualPhase": "s10-disbelievers-outro",
+          "pauseAfterSec": 2.8
+        }
+      ]
+    }
+  }
+}
