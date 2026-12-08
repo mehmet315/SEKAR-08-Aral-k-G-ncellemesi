@@ -38,6 +38,7 @@ import {
   PLAYBACK_SPEEDS,
   TTS_MODEL_OPTIONS,
   TtsModelId,
+  getSceneSegmentTimings,
   useVideoStudio,
 } from "./hooks/useVideoStudio";
 import { AudioTrackingPanel } from "./components/AudioTrackingPanel";
@@ -124,20 +125,21 @@ export default function App() {
     setTtsModel,
     draftVoiceMode,
     setDraftVoiceMode,
-    showSubtitles,
-    setShowSubtitles,
     highContrastPreview,
     setHighContrastPreview,
     episodeNumber,
     setEpisodeNumber,
     audioAssets,
     serverAudioFiles,
+    serverAudioVoiceByFile,
+    serverVideoFiles,
     voicedCount,
     allVoiced,
     voicingStatus,
     apiKeyStatus,
     sceneVoiceDiagnostics,
     refreshApiStatus,
+    refreshMediaInventoryForSegment,
     isExportingWebm,
     isExportingSilent,
     activeExportTarget,
@@ -173,9 +175,10 @@ export default function App() {
     updateSegmentNarration,
     insertSegmentAfter,
     deleteSegment,
-    deleteSceneAudio,
-    deleteSegmentAudio,
+    undoDeleteSegment,
+    deletedSegmentsCount,
     moveSceneOrder,
+    updateSegmentSpeed,
     applyBrowserWorkspaceToServer,
     exportAllAudioZip,
     uploadAudioToGithub,
@@ -349,6 +352,56 @@ export default function App() {
       voicingStatus.activeSceneId === activeScene.id
   );
 
+  const activeSegmentDisplay = (() => {
+    if (!currentSceneEntry) return null;
+    const sc = currentSceneEntry.scene;
+    const sceneCode = `SAHNE ${String(sc.index).padStart(2, "0")}`;
+    const segs = sc.segments;
+    if (!segs || segs.length === 0) {
+      return {
+        code: `${sceneCode} · BÖLÜM 01`,
+        name: sc.title,
+      };
+    }
+    const spans = getSceneSegmentTimings(sc, audioAssets[sc.id], ttsSpeed) || [];
+    const localSec = Math.max(0, currentTime - currentSceneEntry.startSec);
+    const dur = Math.max(0.01, currentSceneEntry.durationSec);
+    let activeIdx = 0;
+    if (spans.length === segs.length) {
+      for (let i = 0; i < spans.length; i++) {
+        const sp = spans[i];
+        const sSec =
+          typeof sp.startSec === "number" ? sp.startSec : sp.startProgress * dur;
+        const eSec =
+          typeof sp.endSec === "number" ? sp.endSec : sp.endProgress * dur;
+        if (localSec >= sSec && localSec <= eSec) {
+          activeIdx = i;
+          break;
+        }
+        if (localSec >= sSec) {
+          activeIdx = i;
+        }
+      }
+    }
+    const activeSeg = segs[activeIdx] ?? segs[0];
+    const cleanText = (activeSeg?.text || "")
+      .replace(/\[pausa?:[^\]]+\]/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const snippet =
+      cleanText.length > 52 ? `${cleanText.slice(0, 49).trim()}…` : cleanText;
+    const segName =
+      activeSeg?.customLabel?.trim() ||
+      activeSeg?.verseRef?.trim() ||
+      activeSeg?.visualPhase?.trim() ||
+      snippet ||
+      sc.title;
+    return {
+      code: `${sceneCode} · BÖLÜM ${String(activeIdx + 1).padStart(2, "0")}`,
+      name: segName,
+    };
+  })();
+
   const isUsingEnvVoice = !voice || voice === ENV_VOICE_ID_TOKEN;
   const effectiveVoiceLabel = isUsingEnvVoice
     ? apiKeyStatus.serverVoiceId || "ELEVENLABS_VOICE_ID (.env)"
@@ -451,8 +504,18 @@ export default function App() {
       };
     }
     if (diag?.source === "local-mp3") {
+      const resolvedCode = String(
+        mv.voiceUsed ||
+          (!isUsingEnvVoice ? voice : apiKeyStatus.serverVoiceId) ||
+          ""
+      ).trim();
+      const label = resolvedCode.endsWith("7b1NI")
+        ? "ElevenLabs -Mehdi"
+        : resolvedCode
+          ? `ElevenLabs (${resolvedCode})`
+          : "ElevenLabs Kaydı";
       return {
-        label: "Yerel MP3",
+        label,
         badgeClass: "text-cyan-300",
         detail: `${diag.cachedSegments}/${diag.totalSegments} public/audio`,
       };
@@ -865,278 +928,246 @@ export default function App() {
 
           {/* Two-Zone Stage + Control Deck */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-            {/* Left Stage: Fixed 9:16 Vertical Mobile Video Canvas */}
-            <div className="lg:col-span-7 space-y-3">
-              <div
-                className={`relative aspect-[9/16] w-full max-w-[380px] sm:max-w-[420px] mx-auto rounded-2xl overflow-hidden shadow-2xl transition-colors ${
-                  highContrastPreview ? "bg-black" : "bg-[#06080D]"
-                }`}
-              >
-                <canvas
-                  ref={canvasRef}
-                  width={canvasWidth}
-                  height={canvasHeight}
-                  onClick={isExportBusy ? undefined : togglePlay}
-                  aria-disabled={isExportBusy}
-                  className={`w-full h-full block font-[Verdana] transition-[filter] duration-200 ${
-                    isExportBusy ? "cursor-not-allowed" : "cursor-pointer"
-                  } ${
-                    highContrastPreview
-                      ? "[filter:brightness(1.28)_contrast(1.16)_saturate(1.18)]"
-                      : ""
-                  }`}
-                />
-              </div>
-
-              {/* Sahne Paneli (Directly below the 9:16 video player) */}
+            {/* Left Stage: Oynatıcı (9:16 Vertical Mobile Video Canvas + Transport) & Target Folder Upload */}
+            <div className="lg:col-span-6 space-y-4 sm:space-y-5">
               <section
-                id="sahne-paneli"
-                className="rounded-2xl border border-[#1E2534] bg-[#131822] p-4 sm:p-5 space-y-3 scroll-mt-16"
+                id="oynatici"
+                className="rounded-2xl border border-[#1E2534] bg-[#131822] p-4 sm:p-5 space-y-4 scroll-mt-16"
               >
-                <div className="flex items-center justify-between text-xs font-mono text-[#94A3B8]">
-                  <span className="text-sm font-sans font-semibold text-[#F3F1EC]">
-                    Sahne Paneli
-                  </span>
-                  <span className="tabular-nums">
-                    {scenes.length} Sahne · {apiKeyStatus.cacheFileCount} önbellek
+                <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#94A3B8]">
+                  <h2 className="text-sm font-sans font-semibold text-[#F3F1EC]">
+                    Oynatıcı
+                  </h2>
+                  <span className="truncate tabular-nums">
+                    {aspectRatio} ·{" "}
+                    {currentSceneEntry
+                      ? `SAHNE ${String(currentSceneEntry.scene.index).padStart(2, "0")}`
+                      : "Hazır"}
                   </span>
                 </div>
 
-                {editPanelReminderNotice && (
-                  <div
-                    role="status"
-                    className="rounded-xl border border-amber-500/45 bg-amber-950/30 p-3 text-xs text-amber-100 space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                        <p className="leading-relaxed">{editPanelReminderNotice}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setEditPanelReminderNotice(null)}
-                        aria-label="Hatırlatmayı kapat"
-                        className="p-1 rounded hover:bg-amber-500/20 text-amber-200 cursor-pointer shrink-0"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          document
-                            .getElementById("ses-takip-paneli")
-                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                        }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-400/50 bg-[#0B0E14] text-[11px] font-medium text-[#FDE68A] hover:border-amber-300 transition-colors cursor-pointer"
-                      >
-                        <span>Ses ve Video Düzenleme Paneline Git</span>
-                      </button>
-                    </div>
+                <div
+                  className={`relative aspect-[9/16] w-full max-w-[380px] sm:max-w-[420px] mx-auto rounded-2xl overflow-hidden shadow-2xl transition-colors ${
+                    highContrastPreview ? "bg-black" : "bg-[#06080D]"
+                  }`}
+                >
+                  <canvas
+                    ref={canvasRef}
+                    width={canvasWidth}
+                    height={canvasHeight}
+                    onClick={isExportBusy ? undefined : togglePlay}
+                    aria-disabled={isExportBusy}
+                    className={`w-full h-full block font-[Verdana] transition-[filter] duration-200 ${
+                      isExportBusy ? "cursor-not-allowed" : "cursor-pointer"
+                    } ${
+                      highContrastPreview
+                        ? "[filter:brightness(1.28)_contrast(1.16)_saturate(1.18)]"
+                        : ""
+                    }`}
+                  />
+                </div>
+
+                {activeSegmentDisplay && (
+                  <div className="w-full max-w-[380px] sm:max-w-[420px] mx-auto rounded-xl border border-[#1E2534] bg-[#0B0E14]/90 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono font-semibold text-[#D99B26] shrink-0">
+                      {activeSegmentDisplay.code}
+                    </span>
+                    <span className="truncate font-medium text-[#F3F1EC] text-right">
+                      {activeSegmentDisplay.name}
+                    </span>
                   </div>
                 )}
 
-                <div className="divide-y divide-[#1E2534] max-h-[420px] lg:max-h-[470px] overflow-y-auto pr-0.5">
-                  {timeline.map((item) => {
-                    const isActive =
-                      currentSceneEntry?.scene.id === item.scene.id;
-                    const isCurrentlyVoicing =
-                      voicingStatus.isGenerating &&
-                      voicingStatus.activeSceneId === item.scene.id;
-                    const isExportingThisScene =
-                      isExportBusy &&
-                      activeExportTarget?.kind === "scene" &&
-                      activeExportTarget.sceneId === item.scene.id;
-                    const meta = getSceneSourceMeta(
-                      item.scene.id,
-                      item.hasVoice,
-                      item.fromCache
-                    );
+                {/* Scrubber & Mobile-Friendly Touch Transport */}
+                <div className="rounded-xl border border-[#1E2534] bg-[#0B0E14]/70 p-3 sm:p-4 space-y-2.5 sm:space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8] px-0.5">
+                    <span className="truncate font-medium text-[#CBD5E1]">
+                      {currentSceneEntry
+                        ? `SAHNE ${String(currentSceneEntry.scene.index).padStart(2, "0")} · ${currentSceneEntry.scene.title}`
+                        : "SAHNE"}
+                    </span>
+                    <span
+                      className={`font-mono tabular-nums shrink-0 ${
+                        draftVoiceMode ? "text-emerald-400" : "text-[#D99B26]"
+                      }`}
+                    >
+                      {draftVoiceMode
+                        ? "Taslak Ses (Ücretsiz)"
+                        : `${voicedCount}/${scenes.length} sesli`}
+                    </span>
+                  </div>
 
-                    return (
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-h-[44px]">
+                    <span className="text-xs font-mono text-[#CBD5E1] tabular-nums w-10 sm:w-11 shrink-0">
+                      {formatTimecode(currentTime)}
+                    </span>
+                    <input
+                      type="range"
+                      aria-label="Video zaman çizelgesi"
+                      min={0}
+                      max={Math.max(0.1, totalDuration || 1)}
+                      step={0.1}
+                      value={Math.min(
+                        currentTime,
+                        Math.max(0.1, totalDuration || 1)
+                      )}
+                      onPointerDown={() => beginScrub()}
+                      onTouchStart={() => beginScrub()}
+                      onChange={(e) => seekTo(Number(e.target.value))}
+                      onPointerUp={(e) =>
+                        endScrub(Number((e.target as HTMLInputElement).value))
+                      }
+                      onPointerCancel={() => endScrub()}
+                      onTouchEnd={(e) =>
+                        endScrub(Number((e.target as HTMLInputElement).value))
+                      }
+                      onBlur={() => endScrub()}
+                      disabled={isExportBusy}
+                      className={`flex-1 accent-[#D99B26] h-3 bg-[#222938] rounded-lg touch-none ${
+                        isExportBusy
+                          ? "opacity-50 cursor-not-allowed"
+                          : "cursor-pointer"
+                      }`}
+                    />
+                    <span className="text-xs font-mono text-[#94A3B8] tabular-nums w-10 sm:w-11 text-right shrink-0">
+                      {formatTimecode(totalDuration)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <button
+                        type="button"
+                        aria-label="Önceki sahne"
+                        onClick={() => goToAdjacentScene(-1)}
+                        disabled={isExportBusy}
+                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={togglePlay}
+                        disabled={isExportBusy}
+                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium bg-[#1E2534] hover:bg-[#283145] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed text-[#F3F1EC] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {isPlaying ? (
+                          <Pause className="w-4 h-4 text-[#D99B26]" />
+                        ) : (
+                          <Play className="w-4 h-4 text-[#D99B26]" />
+                        )}
+                        <span>{isPlaying ? "Duraklat" : "Oynat"}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="Sonraki sahne"
+                        onClick={() => goToAdjacentScene(1)}
+                        disabled={isExportBusy}
+                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="Başa sar"
+                        onClick={() => seekTo(0)}
+                        disabled={isExportBusy}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span className="hidden sm:inline">Başa Sar</span>
+                      </button>
+                    </div>
+
+                    {/* Speed & Preview Toggles (9:16 Fixed) */}
+                    <div className="flex flex-wrap items-center gap-2">
                       <div
-                        key={item.scene.id}
-                        className={`w-full min-h-[60px] py-2.5 px-2.5 rounded-lg transition-colors flex items-center justify-between gap-2 ${
-                          isActive
-                            ? "bg-[#D99B26]/12 text-[#F3F1EC]"
-                            : "hover:bg-[#19202E] text-[#CBD5E1]"
+                        role="group"
+                        aria-label="Oynatma hızı"
+                        className="inline-flex items-center p-1 rounded-lg border border-[#2A3346] bg-[#131822]"
+                      >
+                        {PLAYBACK_SPEEDS.map((spd) => (
+                          <button
+                            key={spd}
+                            type="button"
+                            onClick={() => setPlaybackSpeed(spd)}
+                            disabled={isExportBusy}
+                            className={`inline-flex items-center justify-center min-h-[36px] px-2 sm:px-2.5 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 tabular-nums ${
+                              playbackSpeed === spd
+                                ? "bg-[#D99B26] text-[#0B0E14]"
+                                : "text-[#9CA3AF] hover:text-[#F3F1EC]"
+                            }`}
+                          >
+                            {spd}x
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={highContrastPreview}
+                        onClick={() => setHighContrastPreview((v) => !v)}
+                        title="Sahne önizleme ekranı için yüksek kontrast filtresini geçici olarak aç/kapat"
+                        className={`inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          highContrastPreview
+                            ? "border-[#38BDF8]/70 bg-[#38BDF8]/15 text-[#E0F2FE]"
+                            : "border-[#2A3346] bg-[#131822] text-[#9CA3AF] hover:text-[#F3F1EC]"
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => jumpToScene(item.scene.id, true)}
-                          disabled={isExportBusy}
-                          className="flex-1 min-w-0 text-left space-y-0.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        <Contrast
+                          className={`w-4 h-4 shrink-0 ${
+                            highContrastPreview ? "text-[#38BDF8]" : ""
+                          }`}
+                        />
+                        <span>Yüksek Kontrast</span>
+                        <span
+                          aria-hidden="true"
+                          className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                            highContrastPreview ? "bg-[#38BDF8]" : "bg-[#2A3346]"
+                          }`}
                         >
-                          <div className="flex items-center gap-2 text-xs font-mono text-[#94A3B8] tabular-nums">
-                            <span
-                              className={
-                                isActive ? "text-[#D99B26]" : "text-[#94A3B8]"
-                              }
-                            >
-                              {String(item.scene.index).padStart(2, "0")}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {formatTimecode(item.startSec)} –{" "}
-                              {formatTimecode(item.endSec)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className={meta.badgeClass}>
-                              {meta.label}
-                            </span>
-                          </div>
-                          <div className="text-sm font-medium truncate">
-                            {item.scene.title}
-                          </div>
-                          <div className="text-[11px] font-mono text-[#64748B] truncate">
-                            {item.scene.partLabel}
-                          </div>
-                          {(() => {
-                            const mv = getSceneModelVoiceMeta(item.scene.id);
-                            const timeStr = formatTurkishClockTime(mv.voicedAt);
-                            return (
-                              <div className="text-[11px] font-mono leading-snug space-y-0.5 text-[#94A3B8]">
-                                {draftVoiceMode ? (
-                                  <>
-                                    <div className="truncate text-emerald-400/90">
-                                      Tarayıcı TTS
-                                    </div>
-                                    <div className="truncate text-emerald-400/80">
-                                      Ses: Sistem Türkçe
-                                    </div>
-                                  </>
-                                ) : mv.modelUsed || mv.voiceUsed ? (
-                                  <>
-                                    <div className="truncate text-[#CBD5E1]">
-                                      {formatShortModelName(mv.modelUsed)}
-                                    </div>
-                                    <div className="truncate">
-                                      Ses:{" "}
-                                      <span className="text-[#FDE68A]">
-                                        {mv.voiceUsed || "—"}
-                                      </span>
-                                      {timeStr ? (
-                                        <span className="text-[#94A3B8]">
-                                          {" "}
-                                          - {timeStr}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  </>
-                                ) : (
-                                  <>
-                                    <div className="truncate text-[#64748B]">
-                                      Model: —
-                                    </div>
-                                    <div className="truncate text-[#64748B]">
-                                      Ses: —
-                                    </div>
-                                  </>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </button>
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-[#0B0E14] transition-transform ${
+                              highContrastPreview
+                                ? "translate-x-3.5"
+                                : "translate-x-0.5"
+                            }`}
+                          />
+                        </span>
+                      </button>
 
-                        <div className="flex flex-col items-end gap-1.5 shrink-0 max-w-[235px]">
-                          <div className="flex flex-wrap items-center justify-end gap-1.5">
-                            {isExportingThisScene ? (
-                              <button
-                                type="button"
-                                onClick={cancelWebmExport}
-                                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[#D99B26]/70 bg-[#D99B26]/15 text-[#FDE68A] hover:bg-[#D99B26]/25 transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                              >
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
-                                <span>%{exportProgress} · İptal</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  exportVideoWebm({ sceneId: item.scene.id })
-                                }
-                                disabled={
-                                  voicingStatus.isGenerating ||
-                                  isExportBusy ||
-                                  draftVoiceMode ||
-                                  !item.hasVoice
-                                }
-                                title={
-                                  draftVoiceMode
-                                    ? "Sahne videosu oluşturmak için Taslak Ses modunu kapatın"
-                                    : !item.hasVoice
-                                      ? "Video oluşturmak için önce bu sahneyi seslendirin"
-                                      : "Yalnızca bu sahneyi 9:16 MP4 video olarak oluştur"
-                                }
-                                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-[#2A3346] bg-[#0B0E14] hover:border-[#D99B26]/60 text-[#CBD5E1] hover:text-[#F3F1EC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                <Film className="w-3.5 h-3.5 text-[#D99B26]" />
-                                <span>Video Yap</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditPanelReminderNotice(null);
-                                const existing = inspectSceneExistingElevenLabs(
-                                  item.scene,
-                                  item.hasVoice
-                                );
-                                if (existing.hasExisting) {
-                                  setPendingOverwriteScene({
-                                    sceneId: item.scene.id,
-                                    sceneIndex: item.scene.index,
-                                    sceneTitle: item.scene.title,
-                                    existingCount: existing.existingCount,
-                                    totalSegments: existing.totalSegments,
-                                  });
-                                  return;
-                                }
-                                setShowSceneTimingReminder(true);
-                                void revoiceSingleScene(item.scene.id, {
-                                  bypassCache: true,
-                                  forceElevenLabs: true,
-                                });
-                              }}
-                              disabled={
-                                voicingStatus.isGenerating ||
-                                isExportBusy ||
-                                !isVoiceAndModelReady
-                              }
-                              title={
-                                !isVoiceAndModelReady
-                                  ? "Seslendirme öncesinde model ve ses seçin"
-                                  : "Bu sahnenin tüm bölümlerini sunucudaki mevcut kayıtların üzerine yazarak ElevenLabs ile yeniden seslendir"
-                              }
-                              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-[#2A3346] bg-[#0B0E14] hover:border-[#D99B26]/60 text-[#F3F1EC] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
-                            >
-                              {isCurrentlyVoicing ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
-                              ) : (
-                                <Mic className="w-3.5 h-3.5 text-[#D99B26]" />
-                              )}
-                              <span>
-                                {isCurrentlyVoicing
-                                  ? "Üretiliyor"
-                                  : "Sahneyi ElevenLabs ile seslendir"}
-                              </span>
-                            </button>
-                          </div>
-                          {showSceneTimingReminder && (
-                            <span className="text-[10px] leading-tight text-amber-300/90 text-right">
-                              Zamanlamaları yeniden ayarlamayı unutmayın.
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                      <label
+                        htmlFor="episode-number-input"
+                        title="Alt sağdaki Nun logosunun içine yazılacak bölüm numarası"
+                        className="inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-lg border border-[#2A3346] bg-[#131822] text-xs font-medium text-[#CBD5E1] shrink-0"
+                      >
+                        <span className="whitespace-nowrap text-[#94A3B8]">
+                          Bölüm Numarası
+                        </span>
+                        <input
+                          id="episode-number-input"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={12}
+                          value={episodeNumber}
+                          onChange={(e) => setEpisodeNumber(e.target.value)}
+                          disabled={isExportBusy}
+                          placeholder="1"
+                          className="w-16 rounded-md border border-[#334155] bg-[#0B0E14] px-2 py-1 text-center font-mono text-xs font-semibold text-[#F3F1EC] focus:border-[#D99B26] focus:outline-none disabled:opacity-50"
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
               </section>
+            </div>
 
+            {/* Right Deck: Dosya Ekle (Top), Voice Selector (TTS Modeli) & SAHNE PANELİ Below */}
+            <div className="lg:col-span-6 space-y-4 sm:space-y-5">
               {/* Target-Folder File Upload Only */}
               <div className="rounded-2xl border border-[#1E2534] bg-[#131822] p-3.5 sm:p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1228,245 +1259,6 @@ export default function App() {
                     {customBackgroundError}
                   </p>
                 )}
-              </div>
-            </div>
-
-            {/* Right Deck: Top-Right Playback Transport + Voice Selector & Scene Chapters */}
-            <div className="lg:col-span-5 space-y-4 sm:space-y-5">
-              {/* Scrubber & Mobile-Friendly Touch Transport */}
-              <div className="rounded-2xl border border-[#1E2534] bg-[#131822] p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-                <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8] px-0.5">
-                  <span className="truncate font-medium text-[#CBD5E1]">
-                    {currentSceneEntry
-                      ? `${String(currentSceneEntry.scene.index).padStart(2, "0")}. ${currentSceneEntry.scene.title}`
-                      : "Sahne"}
-                  </span>
-                  <span
-                    className={`font-mono tabular-nums shrink-0 ${
-                      draftVoiceMode ? "text-emerald-400" : "text-[#D99B26]"
-                    }`}
-                  >
-                    {draftVoiceMode
-                      ? "Taslak Ses (Ücretsiz)"
-                      : `${voicedCount}/${scenes.length} sesli`}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2.5 sm:gap-3 min-h-[44px]">
-                  <span className="text-xs font-mono text-[#CBD5E1] tabular-nums w-10 sm:w-11 shrink-0">
-                    {formatTimecode(currentTime)}
-                  </span>
-                  <input
-                    type="range"
-                    aria-label="Video zaman çizelgesi"
-                    min={0}
-                    max={Math.max(0.1, totalDuration || 1)}
-                    step={0.1}
-                    value={Math.min(
-                      currentTime,
-                      Math.max(0.1, totalDuration || 1)
-                    )}
-                    onPointerDown={() => beginScrub()}
-                    onTouchStart={() => beginScrub()}
-                    onChange={(e) => seekTo(Number(e.target.value))}
-                    onPointerUp={(e) =>
-                      endScrub(Number((e.target as HTMLInputElement).value))
-                    }
-                    onPointerCancel={() => endScrub()}
-                    onTouchEnd={(e) =>
-                      endScrub(Number((e.target as HTMLInputElement).value))
-                    }
-                    onBlur={() => endScrub()}
-                    disabled={isExportBusy}
-                    className={`flex-1 accent-[#D99B26] h-3 bg-[#222938] rounded-lg touch-none ${
-                      isExportBusy
-                        ? "opacity-50 cursor-not-allowed"
-                        : "cursor-pointer"
-                    }`}
-                  />
-                  <span className="text-xs font-mono text-[#94A3B8] tabular-nums w-10 sm:w-11 text-right shrink-0">
-                    {formatTimecode(totalDuration)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      aria-label="Önceki sahne"
-                      onClick={() => goToAdjacentScene(-1)}
-                      disabled={isExportBusy}
-                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={togglePlay}
-                      disabled={isExportBusy}
-                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium bg-[#1E2534] hover:bg-[#283145] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed text-[#F3F1EC] transition-all cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      {isPlaying ? (
-                        <Pause className="w-4 h-4 text-[#D99B26]" />
-                      ) : (
-                        <Play className="w-4 h-4 text-[#D99B26]" />
-                      )}
-                      <span>{isPlaying ? "Duraklat" : "Oynat"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label="Sonraki sahne"
-                      onClick={() => goToAdjacentScene(1)}
-                      disabled={isExportBusy}
-                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
-                    >
-                      <ChevronRight className="w-5 h-5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label="Başa sar"
-                      onClick={() => seekTo(0)}
-                      disabled={isExportBusy}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      <span className="hidden sm:inline">Başa Sar</span>
-                    </button>
-                  </div>
-
-                  {/* Speed, Single-Scene Voice & Subtitle Toggles (9:16 Fixed) */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {activeScene && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void revoiceSingleScene(activeScene.id, {
-                            bypassCache: activeSceneHasVoice,
-                          })
-                        }
-                        disabled={
-                          voicingStatus.isGenerating ||
-                          isExportBusy ||
-                          (!draftVoiceMode && !isVoiceAndModelReady)
-                        }
-                        title={
-                          draftVoiceMode
-                            ? "Bu bölümü tarayıcı sesiyle dinle"
-                            : !isVoiceAndModelReady
-                              ? "Seslendirme öncesinde model ve ses seçin"
-                              : activeSceneHasVoice
-                                ? "Bu bölümü ElevenLabs API ile yeniden seslendir"
-                                : "Sadece aktif bölümü seslendir"
-                        }
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold border border-[#D99B26]/55 bg-[#D99B26]/14 text-[#FDE68A] hover:bg-[#D99B26]/24 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {isActiveSceneVoicing ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-[#D99B26]" />
-                        ) : (
-                          <Mic className="w-4 h-4 text-[#D99B26]" />
-                        )}
-                        <span>
-                          {isActiveSceneVoicing
-                            ? "Seslendiriliyor…"
-                            : "Bu Bölümü Seslendir"}
-                        </span>
-                      </button>
-                    )}
-
-                    <div
-                      role="group"
-                      aria-label="Oynatma hızı"
-                      className="inline-flex items-center p-1 rounded-lg border border-[#2A3346] bg-[#0B0E14]"
-                    >
-                      {PLAYBACK_SPEEDS.map((spd) => (
-                        <button
-                          key={spd}
-                          type="button"
-                          onClick={() => setPlaybackSpeed(spd)}
-                          disabled={isExportBusy}
-                          className={`inline-flex items-center justify-center min-h-[36px] px-2 sm:px-2.5 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 tabular-nums ${
-                            playbackSpeed === spd
-                              ? "bg-[#D99B26] text-[#0B0E14]"
-                              : "text-[#9CA3AF] hover:text-[#F3F1EC]"
-                          }`}
-                        >
-                          {spd}x
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowSubtitles((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        showSubtitles
-                          ? "border-[#D99B26]/50 bg-[#D99B26]/10 text-[#FDE68A]"
-                          : "border-[#2A3346] bg-[#0B0E14] text-[#9CA3AF]"
-                      }`}
-                    >
-                      <Subtitles className="w-4 h-4" />
-                      <span>{showSubtitles ? "Altyazı" : "Kapalı"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={highContrastPreview}
-                      onClick={() => setHighContrastPreview((v) => !v)}
-                      title="Sahne önizleme ekranı için yüksek kontrast filtresini geçici olarak aç/kapat"
-                      className={`inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        highContrastPreview
-                          ? "border-[#38BDF8]/70 bg-[#38BDF8]/15 text-[#E0F2FE]"
-                          : "border-[#2A3346] bg-[#0B0E14] text-[#9CA3AF] hover:text-[#F3F1EC]"
-                      }`}
-                    >
-                      <Contrast
-                        className={`w-4 h-4 shrink-0 ${
-                          highContrastPreview ? "text-[#38BDF8]" : ""
-                        }`}
-                      />
-                      <span>Yüksek Kontrast</span>
-                      <span
-                        aria-hidden="true"
-                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                          highContrastPreview ? "bg-[#38BDF8]" : "bg-[#2A3346]"
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3 w-3 transform rounded-full bg-[#0B0E14] transition-transform ${
-                            highContrastPreview
-                              ? "translate-x-3.5"
-                              : "translate-x-0.5"
-                          }`}
-                        />
-                      </span>
-                    </button>
-
-                    <label
-                      htmlFor="episode-number-input"
-                      title="Alt sağdaki Nun logosunun içine yazılacak bölüm numarası"
-                      className="inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-lg border border-[#2A3346] bg-[#0B0E14] text-xs font-medium text-[#CBD5E1] shrink-0"
-                    >
-                      <span className="whitespace-nowrap text-[#94A3B8]">
-                        Bölüm Numarası
-                      </span>
-                      <input
-                        id="episode-number-input"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={12}
-                        value={episodeNumber}
-                        onChange={(e) => setEpisodeNumber(e.target.value)}
-                        disabled={isExportBusy}
-                        placeholder="1"
-                        className="w-16 rounded-md border border-[#334155] bg-[#131822] px-2 py-1 text-center font-mono text-xs font-semibold text-[#F3F1EC] focus:border-[#D99B26] focus:outline-none disabled:opacity-50"
-                      />
-                    </label>
-                  </div>
-                </div>
               </div>
 
               <aside
@@ -1804,6 +1596,255 @@ export default function App() {
                 )}
               </div>
               </aside>
+
+              {/* SAHNE PANELİ (Directly below TTS Modeli panel) */}
+              <section
+                id="sahne-paneli"
+                className="rounded-2xl border border-[#1E2534] bg-[#131822] p-4 sm:p-5 space-y-3 scroll-mt-16"
+              >
+                <div className="flex items-center justify-between text-xs font-mono text-[#94A3B8]">
+                  <span className="text-sm font-sans font-semibold text-[#F3F1EC]">
+                    SAHNE PANELİ
+                  </span>
+                  <span className="tabular-nums">
+                    {scenes.length} SAHNE · {apiKeyStatus.cacheFileCount} önbellek
+                  </span>
+                </div>
+
+                {editPanelReminderNotice && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-amber-500/45 bg-amber-950/30 p-3 text-xs text-amber-100 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <p className="leading-relaxed">{editPanelReminderNotice}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditPanelReminderNotice(null)}
+                        aria-label="Hatırlatmayı kapat"
+                        className="p-1 rounded hover:bg-amber-500/20 text-amber-200 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          document
+                            .getElementById("ses-takip-paneli")
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-400/50 bg-[#0B0E14] text-[11px] font-medium text-[#FDE68A] hover:border-amber-300 transition-colors cursor-pointer"
+                      >
+                        <span>Ses ve Video Düzenleme Paneline Git</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="divide-y divide-[#1E2534] max-h-[460px] lg:max-h-[520px] overflow-y-auto pr-0.5">
+                  {timeline.map((item) => {
+                    const isActive =
+                      currentSceneEntry?.scene.id === item.scene.id;
+                    const isCurrentlyVoicing =
+                      voicingStatus.isGenerating &&
+                      voicingStatus.activeSceneId === item.scene.id;
+                    const isExportingThisScene =
+                      isExportBusy &&
+                      activeExportTarget?.kind === "scene" &&
+                      activeExportTarget.sceneId === item.scene.id;
+                    const meta = getSceneSourceMeta(
+                      item.scene.id,
+                      item.hasVoice,
+                      item.fromCache
+                    );
+
+                    return (
+                      <div
+                        key={item.scene.id}
+                        className={`w-full min-h-[60px] py-2.5 px-2.5 rounded-lg transition-colors flex items-center justify-between gap-2 ${
+                          isActive
+                            ? "bg-[#D99B26]/12 text-[#F3F1EC]"
+                            : "hover:bg-[#19202E] text-[#CBD5E1]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => jumpToScene(item.scene.id, true)}
+                          disabled={isExportBusy}
+                          className="flex-1 min-w-0 text-left space-y-0.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-mono text-[#94A3B8] tabular-nums">
+                            <span
+                              className={
+                                isActive ? "text-[#D99B26]" : "text-[#94A3B8]"
+                              }
+                            >
+                              {String(item.scene.index).padStart(2, "0")}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {formatTimecode(item.startSec)} –{" "}
+                              {formatTimecode(item.endSec)}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className={meta.badgeClass}>
+                              {meta.label}
+                            </span>
+                          </div>
+                          <div className="text-sm font-medium truncate">
+                            {item.scene.title}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#64748B] truncate">
+                            {item.scene.partLabel}
+                          </div>
+                          {(() => {
+                            const mv = getSceneModelVoiceMeta(item.scene.id);
+                            const timeStr = formatTurkishClockTime(mv.voicedAt);
+                            return (
+                              <div className="text-[11px] font-mono leading-snug space-y-0.5 text-[#94A3B8]">
+                                {draftVoiceMode ? (
+                                  <>
+                                    <div className="truncate text-emerald-400/90">
+                                      Tarayıcı TTS
+                                    </div>
+                                    <div className="truncate text-emerald-400/80">
+                                      Ses: Sistem Türkçe
+                                    </div>
+                                  </>
+                                ) : mv.modelUsed || mv.voiceUsed ? (
+                                  <>
+                                    <div className="truncate text-[#CBD5E1]">
+                                      {formatShortModelName(mv.modelUsed)}
+                                    </div>
+                                    <div className="truncate">
+                                      Ses:{" "}
+                                      <span className="text-[#FDE68A]">
+                                        {mv.voiceUsed || "—"}
+                                      </span>
+                                      {timeStr ? (
+                                        <span className="text-[#94A3B8]">
+                                          {" "}
+                                          - {timeStr}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="truncate text-[#64748B]">
+                                      Model: —
+                                    </div>
+                                    <div className="truncate text-[#64748B]">
+                                      Ses: —
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </button>
+
+                        <div className="flex flex-col items-end gap-1.5 shrink-0 max-w-[235px]">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {isExportingThisScene ? (
+                              <button
+                                type="button"
+                                onClick={cancelWebmExport}
+                                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[#D99B26]/70 bg-[#D99B26]/15 text-[#FDE68A] hover:bg-[#D99B26]/25 transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                              >
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
+                                <span>%{exportProgress} · İptal</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  exportVideoWebm({ sceneId: item.scene.id })
+                                }
+                                disabled={
+                                  voicingStatus.isGenerating ||
+                                  isExportBusy ||
+                                  draftVoiceMode ||
+                                  !item.hasVoice
+                                }
+                                title={
+                                  draftVoiceMode
+                                    ? "Sahne videosu oluşturmak için Taslak Ses modunu kapatın"
+                                    : !item.hasVoice
+                                      ? "Video oluşturmak için önce bu sahneyi seslendirin"
+                                      : "Yalnızca bu sahneyi 9:16 MP4 video olarak oluştur"
+                                }
+                                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-[#2A3346] bg-[#0B0E14] hover:border-[#D99B26]/60 text-[#CBD5E1] hover:text-[#F3F1EC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Film className="w-3.5 h-3.5 text-[#D99B26]" />
+                                <span>Video Yap</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditPanelReminderNotice(null);
+                                const existing = inspectSceneExistingElevenLabs(
+                                  item.scene,
+                                  item.hasVoice
+                                );
+                                if (existing.hasExisting) {
+                                  setPendingOverwriteScene({
+                                    sceneId: item.scene.id,
+                                    sceneIndex: item.scene.index,
+                                    sceneTitle: item.scene.title,
+                                    existingCount: existing.existingCount,
+                                    totalSegments: existing.totalSegments,
+                                  });
+                                  return;
+                                }
+                                setShowSceneTimingReminder(true);
+                                void revoiceSingleScene(item.scene.id, {
+                                  bypassCache: true,
+                                  forceElevenLabs: true,
+                                });
+                              }}
+                              disabled={
+                                voicingStatus.isGenerating ||
+                                isExportBusy ||
+                                !isVoiceAndModelReady
+                              }
+                              title={
+                                !isVoiceAndModelReady
+                                  ? "Seslendirme öncesinde model ve ses seçin"
+                                  : "Bu sahnenin tüm bölümlerini sunucudaki mevcut kayıtların üzerine yazarak ElevenLabs ile yeniden seslendir"
+                              }
+                              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-[#2A3346] bg-[#0B0E14] hover:border-[#D99B26]/60 text-[#F3F1EC] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              {isCurrentlyVoicing ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
+                              ) : (
+                                <Mic className="w-3.5 h-3.5 text-[#D99B26]" />
+                              )}
+                              <span>
+                                {isCurrentlyVoicing
+                                  ? "Üretiliyor"
+                                  : "Sahneyi ElevenLabs ile seslendir"}
+                              </span>
+                            </button>
+                          </div>
+                          {showSceneTimingReminder && (
+                            <span className="text-[10px] leading-tight text-amber-300/90 text-right">
+                              Zamanlamaları yeniden ayarlamayı unutmayın.
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             </div>
           </div>
         </section>
@@ -1814,6 +1855,11 @@ export default function App() {
           timeline={timeline}
           audioAssets={audioAssets}
           sceneVoiceDiagnostics={sceneVoiceDiagnostics}
+          serverAudioFiles={serverAudioFiles}
+          serverAudioVoiceByFile={serverAudioVoiceByFile}
+          serverVideoFiles={serverVideoFiles}
+          serverVoiceId={apiKeyStatus.serverVoiceId}
+          globalVoice={voice}
           voicingStatus={voicingStatus}
           draftVoiceMode={draftVoiceMode}
           isExportingWebm={isExportBusy}
@@ -1828,11 +1874,13 @@ export default function App() {
           updateSegmentNarration={updateSegmentNarration}
           insertSegmentAfter={insertSegmentAfter}
           deleteSegment={deleteSegment}
-          deleteSceneAudio={deleteSceneAudio}
-          deleteSegmentAudio={deleteSegmentAudio}
+          undoDeleteSegment={undoDeleteSegment}
+          deletedSegmentsCount={deletedSegmentsCount}
           moveSceneOrder={moveSceneOrder}
+          updateSegmentSpeed={updateSegmentSpeed}
           revoiceSingleScene={revoiceSingleScene}
           revoiceSingleSegment={revoiceSingleSegment}
+          refreshMediaInventoryForSegment={refreshMediaInventoryForSegment}
           applyBrowserWorkspaceToServer={applyBrowserWorkspaceToServer}
           exportVideoWebm={exportVideoWebm}
           cancelWebmExport={cancelWebmExport}
@@ -1887,7 +1935,7 @@ export default function App() {
           <div className="border-b border-[#1E2534] pb-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#F3F1EC] text-balance">
-                Belgesel Sahne Senaryosu (Sahne 01–
+                Belgesel SAHNE Senaryosu (SAHNE 01–
                 {String(scenes.length).padStart(2, "0")})
               </h2>
               <p className="text-xs sm:text-sm text-[#9CA3AF] mt-1">
@@ -2631,7 +2679,7 @@ export default function App() {
 
             <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm text-[#CBD5E1]">
               <p className="font-medium text-[#FDE68A]">
-                Sahne {String(pendingOverwriteScene.sceneIndex).padStart(2, "0")} ·{" "}
+                SAHNE {String(pendingOverwriteScene.sceneIndex).padStart(2, "0")} ·{" "}
                 {pendingOverwriteScene.sceneTitle}
               </p>
               <p className="leading-relaxed">
@@ -2661,7 +2709,7 @@ export default function App() {
                   );
                   setPendingOverwriteScene(null);
                   setEditPanelReminderNotice(
-                    `Sahne ${sIdx} için mevcut ElevenLabs sesleri korundu. Eksik olan veya yalnızca güncellemek istediğiniz sesler için aşağıdaki Ses ve Video Düzenleme Paneli'ni kullanabilirsiniz.`
+                    `SAHNE ${sIdx} için mevcut ElevenLabs sesleri korundu. Eksik olan veya yalnızca güncellemek istediğiniz sesler için aşağıdaki Ses ve Video Düzenleme Paneli'ni kullanabilirsiniz.`
                   );
                 }}
                 className="px-4 py-2 rounded-lg border border-[#334155] bg-[#131822] text-xs font-medium text-[#CBD5E1] hover:text-white hover:border-[#475569] cursor-pointer"

@@ -158,6 +158,126 @@ export function remapAudioFilenameSlot(
   return `Sahne ${padScene} - Bölüm ${padSeg}.mp3`;
 }
 
+const DESCRIPTIVE_STUDIO_VIDEO_RE =
+  /^Sahne\s+(\d{1,})\s*[·-]\s*Bölüm\s+(\d{1,})(?:\s+-\s+([^\x00-\x1f\x7f/\\<>:"|?*]{1,120}))?(\s+\(Sessiz\))?\.mp4$/i;
+const LEGACY_SEGMENT_VIDEO_RE =
+  /^sahne-(\d+)-bolum-(\d+)-9x16(-sessiz)?\.mp4$/i;
+const SCENE_VIDEO_RE =
+  /^(?:Sahne\s+(\d{1,})\s*-\s*Video\s+9x16(\s+\(Sessiz\))?|sahne-(\d+)-video-9x16(-sessiz)?)\.mp4$/i;
+
+export function buildDescriptiveVideoFilename(
+  sceneIndex: number,
+  segmentIndexZeroBased: number,
+  rawText: string,
+  silent = false,
+  maxSnippetChars = 40
+): string {
+  const padScene = String(Math.max(1, Math.floor(sceneIndex))).padStart(2, "0");
+  const padSeg = String(Math.max(1, Math.floor(segmentIndexZeroBased) + 1)).padStart(
+    2,
+    "0"
+  );
+  const snippet = sanitizeAudioFilenameSnippet(rawText, maxSnippetChars);
+  const silentSuffix = silent ? " (Sessiz)" : "";
+  if (!snippet) {
+    return `Sahne ${padScene} - Bölüm ${padSeg}${silentSuffix}.mp4`;
+  }
+  return `Sahne ${padScene} - Bölüm ${padSeg} - ${snippet}${silentSuffix}.mp4`;
+}
+
+export function buildSceneVideoFilename(
+  sceneIndex: number,
+  silent = false
+): string {
+  const padScene = String(Math.max(1, Math.floor(sceneIndex))).padStart(2, "0");
+  return `Sahne ${padScene} - Video 9x16${silent ? " (Sessiz)" : ""}.mp4`;
+}
+
+export type ParsedVideoSlot =
+  | {
+      kind: "segment";
+      sceneIndex: number;
+      segmentIndexZeroBased: number;
+      silent: boolean;
+    }
+  | { kind: "scene"; sceneIndex: number; silent: boolean }
+  | { kind: "full"; silent: boolean };
+
+export function parseVideoSlotFromFilename(
+  filename: string
+): ParsedVideoSlot | null {
+  if (!filename) return null;
+  const silent = /(?:\(Sessiz\)|-sessiz)\.mp4$/i.test(filename);
+  const segMatch =
+    DESCRIPTIVE_STUDIO_VIDEO_RE.exec(filename) ||
+    LEGACY_SEGMENT_VIDEO_RE.exec(filename);
+  if (segMatch) {
+    const sceneIndex = Number(segMatch[1]);
+    const segOneBased = Number(segMatch[2]);
+    if (
+      Number.isInteger(sceneIndex) &&
+      sceneIndex >= 1 &&
+      Number.isInteger(segOneBased) &&
+      segOneBased >= 1
+    ) {
+      return {
+        kind: "segment",
+        sceneIndex,
+        segmentIndexZeroBased: segOneBased - 1,
+        silent,
+      };
+    }
+    return null;
+  }
+  const sceneMatch = SCENE_VIDEO_RE.exec(filename);
+  if (sceneMatch) {
+    const sceneIndex = Number(sceneMatch[1] || sceneMatch[3]);
+    if (Number.isInteger(sceneIndex) && sceneIndex >= 1) {
+      return { kind: "scene", sceneIndex, silent };
+    }
+    return null;
+  }
+  if (/^allah-bu-ornekle-ne-demek-istedi-9x16(?:-sessiz)?\.mp4$/i.test(filename)) {
+    return { kind: "full", silent };
+  }
+  return null;
+}
+
+export function sortPreferredSlotFilenames(
+  files: string[],
+  preferredDescriptive?: string
+): string[] {
+  return [...files].sort((a, b) => {
+    if (preferredDescriptive) {
+      if (a === preferredDescriptive && b !== preferredDescriptive) return -1;
+      if (b === preferredDescriptive && a !== preferredDescriptive) return 1;
+    }
+    const aCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(a);
+    const bCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(b);
+    if (aCanon !== bCanon) return aCanon ? -1 : 1;
+    return a.localeCompare(b);
+  });
+}
+
+export function sortPreferredVideoFilenames(
+  candidates: string[],
+  preferredFilename?: string
+): string[] {
+  return [...candidates].sort((a, b) => {
+    if (preferredFilename) {
+      if (a === preferredFilename) return -1;
+      if (b === preferredFilename) return 1;
+    }
+    const aSilent = /(?:\(Sessiz\)|-sessiz)\.mp4$/i.test(a);
+    const bSilent = /(?:\(Sessiz\)|-sessiz)\.mp4$/i.test(b);
+    if (aSilent !== bSilent) return aSilent ? 1 : -1;
+    const aCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(a);
+    const bCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(b);
+    if (aCanon !== bCanon) return aCanon ? -1 : 1;
+    return a.localeCompare(b);
+  });
+}
+
 function scaleFloat32ToInt16(channel: Float32Array): Int16Array {
   const out = new Int16Array(channel.length);
   for (let i = 0; i < channel.length; i++) {

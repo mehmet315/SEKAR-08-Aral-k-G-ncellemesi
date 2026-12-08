@@ -11,6 +11,7 @@ export interface ReviewAudioChangeRecord {
     | "revoice-scene"
     | "edit-text"
     | "delete-segment"
+    | "insert-segment"
     | "settings-change";
   sceneId: string;
   sceneIndex: number;

@@ -668,3 +668,149 @@ export function isPcm16WavSilent(
   }
   return true;
 }
+
+/**
+ * Pitch-preserving WSOLA time-stretching for 16-bit PCM WAV buffers.
+ * speedFactor > 1.0 speeds up (shorter duration); < 1.0 slows down (longer duration).
+ */
+export function timeStretchPcm16MonoWav(
+  wavBytes: Uint8Array,
+  speedFactor: number
+): Uint8Array {
+  if (!wavBytes || wavBytes.byteLength <= 44) return wavBytes;
+  const clampedFactor = Number.isFinite(speedFactor)
+    ? Math.max(0.5, Math.min(2.0, speedFactor))
+    : 1;
+  if (Math.abs(clampedFactor - 1) < 0.004) {
+    return wavBytes.slice();
+  }
+
+  const headerView = new DataView(
+    wavBytes.buffer,
+    wavBytes.byteOffset,
+    Math.min(44, wavBytes.byteLength)
+  );
+  const audioFormat = headerView.getUint16(20, true) || 1;
+  const numChannels = Math.max(1, headerView.getUint16(22, true) || 1);
+  const sampleRate = headerView.getUint32(24, true) || 24000;
+  const bitsPerSample = headerView.getUint16(34, true) || 16;
+  if (audioFormat !== 1 || bitsPerSample !== 16) {
+    return wavBytes.slice();
+  }
+
+  const bytesPerFrame = 2 * numChannels;
+  const frameCount = Math.floor((wavBytes.byteLength - 44) / bytesPerFrame);
+  if (frameCount < 256) {
+    return wavBytes.slice();
+  }
+
+  const rawView = new DataView(
+    wavBytes.buffer,
+    wavBytes.byteOffset + 44,
+    frameCount * bytesPerFrame
+  );
+
+  // Extract channel arrays
+  const channels: Float32Array[] = [];
+  for (let ch = 0; ch < numChannels; ch++) {
+    const arr = new Float32Array(frameCount);
+    for (let i = 0; i < frameCount; i++) {
+      arr[i] = rawView.getInt16((i * numChannels + ch) * 2, true);
+    }
+    channels.push(arr);
+  }
+
+  let winLen = Math.round(sampleRate * 0.044);
+  if (winLen % 2 !== 0) winLen += 1;
+  winLen = Math.max(128, Math.min(winLen, Math.floor(frameCount / 2) * 2));
+  const synHop = Math.max(32, Math.floor(winLen / 2));
+  const anaHop = synHop * clampedFactor;
+  const searchRadius = Math.max(16, Math.round(sampleRate * 0.01));
+
+  if (frameCount <= winLen + searchRadius + 4) {
+    return wavBytes.slice();
+  }
+
+  const hann = new Float32Array(winLen);
+  for (let k = 0; k < winLen; k++) {
+    hann[k] = 0.5 * (1 - Math.cos((2 * Math.PI * k) / winLen));
+  }
+
+  const outFrameCount = Math.max(
+    winLen,
+    Math.round(frameCount / clampedFactor)
+  );
+  const outChannels = channels.map(() => new Float32Array(outFrameCount + winLen));
+  const weightSum = new Float32Array(outFrameCount + winLen);
+
+  const guide = channels[0];
+  let outPos = 0;
+  let frameIdx = 0;
+  let prevNaturalPos = 0;
+
+  while (outPos < outFrameCount) {
+    const nominalIn = Math.round(frameIdx * anaHop);
+    if (nominalIn >= frameCount - 1) break;
+
+    let bestIn = Math.max(0, Math.min(frameCount - winLen, nominalIn));
+    if (frameIdx > 0 && prevNaturalPos + winLen <= frameCount) {
+      const minCand = Math.max(0, nominalIn - searchRadius);
+      const maxCand = Math.min(frameCount - winLen, nominalIn + searchRadius);
+      if (maxCand > minCand) {
+        let bestCorr = -Infinity;
+        // Stride 2 for fast normalized cross-correlation
+        for (let cand = minCand; cand <= maxCand; cand++) {
+          let dot = 0;
+          let normRef = 0;
+          let normCand = 0;
+          for (let k = 0; k < winLen; k += 2) {
+            const a = guide[prevNaturalPos + k];
+            const b = guide[cand + k];
+            dot += a * b;
+            normRef += a * a;
+            normCand += b * b;
+          }
+          const denom = Math.sqrt(normRef * normCand);
+          const corr = denom > 1e-3 ? dot / denom : 0;
+          if (corr > bestCorr) {
+            bestCorr = corr;
+            bestIn = cand;
+          }
+        }
+      }
+    }
+
+    const avail = Math.min(winLen, frameCount - bestIn);
+    for (let k = 0; k < avail; k++) {
+      const w = hann[k];
+      weightSum[outPos + k] += w;
+      for (let ch = 0; ch < numChannels; ch++) {
+        outChannels[ch][outPos + k] += channels[ch][bestIn + k] * w;
+      }
+    }
+
+    prevNaturalPos = Math.min(frameCount - winLen, bestIn + synHop);
+    outPos += synHop;
+    frameIdx += 1;
+  }
+
+  const outDataSize = outFrameCount * bytesPerFrame;
+  const outWav = new Uint8Array(44 + outDataSize);
+  outWav.set(wavBytes.slice(0, 44), 0);
+  const outHeader = new DataView(outWav.buffer);
+  outHeader.setUint32(4, 36 + outDataSize, true);
+  outHeader.setUint32(40, outDataSize, true);
+
+  const outPcmView = new DataView(outWav.buffer, 44, outDataSize);
+  for (let i = 0; i < outFrameCount; i++) {
+    const w = weightSum[i];
+    for (let ch = 0; ch < numChannels; ch++) {
+      const val = w > 1e-6 ? outChannels[ch][i] / w : 0;
+      const clamped = Math.max(-32768, Math.min(32767, Math.round(val)));
+      outPcmView.setInt16((i * numChannels + ch) * 2, clamped, true);
+    }
+  }
+
+  return outWav;
+}
+

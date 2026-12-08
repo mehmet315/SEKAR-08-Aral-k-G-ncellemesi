@@ -39,11 +39,14 @@ import {
   replaceSegmentInMergedWav,
   sliceWavBySeconds,
   stitchSegmentedWavs,
+  timeStretchPcm16MonoWav,
 } from "../utils/wavUtils";
 import { ReviewAudioChangeRecord } from "../utils/animationReviewAnalyzer";
 import {
   buildAndDownloadAudioZip,
   buildDescriptiveAudioFilename,
+  buildDescriptiveVideoFilename,
+  buildSceneVideoFilename,
   encodePcm16WavToMp3,
   getSegmentAudioFilename,
   isValidStudioAudioFilename,
@@ -163,6 +166,8 @@ export interface SceneSegmentAudioData {
   modelUsed?: string;
   voiceId?: string;
   speedUsed?: number;
+  baseWavBytes?: Uint8Array;
+  baseSpeedUsed?: number;
   isPlaceholder?: boolean;
 }
 
@@ -182,6 +187,16 @@ export interface SceneAudioAsset {
   segmentSpans?: SceneSegmentSpan[];
   segmentAudios?: SceneSegmentAudioData[];
   alignmentWords?: TimedWordSpan[];
+}
+
+export interface DeletedSegmentUndoEntry {
+  sceneId: string;
+  sceneIndex: number;
+  segmentIndex: number;
+  segment: NarrationSegment;
+  prevSegOffsetSec?: number;
+  prevSegmentSpan?: SceneSegmentSpan;
+  prevSegmentAudio?: SceneSegmentAudioData;
 }
 
 export interface GithubSyncFileEntry {
@@ -1505,6 +1520,15 @@ export function useVideoStudio() {
   const assetsBySignatureRef = useRef<Record<string, SceneAudioAsset>>({});
   const serverAudioFilesRef = useRef<string[]>([]);
   const [serverAudioFiles, setServerAudioFiles] = useState<string[]>([]);
+  const serverAudioVoiceByFileRef = useRef<Record<string, string>>({});
+  const [serverAudioVoiceByFile, setServerAudioVoiceByFile] = useState<
+    Record<string, string>
+  >({});
+  const serverAudioSpeedByFileRef = useRef<Record<string, number>>({});
+  const serverVideoFilesRef = useRef<string[]>([]);
+  const [serverVideoFiles, setServerVideoFiles] = useState<string[]>([]);
+  const deletedSegmentsStackRef = useRef<DeletedSegmentUndoEntry[]>([]);
+  const [deletedSegmentsCount, setDeletedSegmentsCount] = useState<number>(0);
   const pinnedModelByVoiceRef = useRef<Record<string, string>>({});
   const activeVoiceRef = useRef<NarratorVoiceOption["id"] | "">(DEFAULT_VOICE_ID);
   const prevVoiceRef = useRef<NarratorVoiceOption["id"] | "">(DEFAULT_VOICE_ID);
@@ -1556,6 +1580,8 @@ export function useVideoStudio() {
   const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const previewGainRef = useRef<GainNode | null>(null);
   const previewAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const previewAudioUrlRef = useRef<string | null>(null);
+  const previewHtmlAudioUnlockedRef = useRef<boolean>(false);
   const previewEpochRef = useRef<number>(0);
   const previewSpeechTimerRef = useRef<number | null>(null);
   const playingPreviewIdRef = useRef<string | null>(null);
@@ -2036,56 +2062,89 @@ export function useVideoStudio() {
     return audioCtxRef.current;
   }, []);
 
-  const unlockAudioContext = useCallback(() => {
-    try {
-      const ctx = ensureAudioContext();
-      if (!audioUnlockedRef.current) {
-        const silentBuf = ctx.createBuffer(1, 1, 22050);
-        const src = ctx.createBufferSource();
-        src.buffer = silentBuf;
-        src.connect(ctx.destination);
-        src.start(0);
-        audioUnlockedRef.current = true;
-      }
-      if (ctx.state === "suspended") {
-        void ctx.resume().catch(() => {});
-      }
-    } catch {
-      // Ignore if audio context is unavailable
-    }
-    try {
-      if (!playbackHtmlAudioRef.current) {
-        const a = new Audio();
-        a.preload = "auto";
-        playbackHtmlAudioRef.current = a;
-      }
-      if (
-        !htmlAudioUnlockedRef.current &&
-        !isPlayingRef.current &&
-        playbackHtmlAudioRef.current
-      ) {
-        const el = playbackHtmlAudioRef.current;
-        el.src =
-          "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-        const p = el.play();
-        if (p && typeof p.then === "function") {
-          void p
-            .then(() => {
-              if (!isPlayingRef.current) {
-                el.pause();
-                el.removeAttribute("src");
-              }
-              htmlAudioUnlockedRef.current = true;
-            })
-            .catch(() => {});
-        } else {
-          htmlAudioUnlockedRef.current = true;
+  const SILENT_UNLOCK_WAV_URI =
+    "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
+  const unlockAudioContext = useCallback(
+    (target: "both" | "playback" | "preview" = "both") => {
+      try {
+        const ctx = ensureAudioContext();
+        if (!audioUnlockedRef.current) {
+          const silentBuf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = silentBuf;
+          src.connect(ctx.destination);
+          src.start(0);
+          audioUnlockedRef.current = true;
         }
+        if (ctx.state === "suspended") {
+          void ctx.resume().catch(() => {});
+        }
+      } catch {
+        // Ignore if audio context is unavailable
       }
-    } catch {
-      // Ignore HTMLAudio unlock failure
-    }
-  }, [ensureAudioContext]);
+
+      const primeElement = (
+        elRef: { current: HTMLAudioElement | null },
+        unlockedRef: { current: boolean },
+        activeUrlRef: { current: string | null },
+        isActivelyPlaying: () => boolean
+      ) => {
+        try {
+          if (!elRef.current) {
+            const a = new Audio();
+            a.preload = "auto";
+            elRef.current = a;
+          }
+          const el = elRef.current;
+          if (!unlockedRef.current && !activeUrlRef.current && !isActivelyPlaying()) {
+            const curSrc = el.getAttribute("src") || "";
+            if (!curSrc || curSrc === SILENT_UNLOCK_WAV_URI) {
+              el.src = SILENT_UNLOCK_WAV_URI;
+              const p = el.play();
+              if (p && typeof p.then === "function") {
+                void p
+                  .then(() => {
+                    unlockedRef.current = true;
+                    if (
+                      el.getAttribute("src") === SILENT_UNLOCK_WAV_URI &&
+                      !activeUrlRef.current &&
+                      !isActivelyPlaying()
+                    ) {
+                      el.pause();
+                      el.removeAttribute("src");
+                    }
+                  })
+                  .catch(() => {});
+              } else {
+                unlockedRef.current = true;
+              }
+            }
+          }
+        } catch {
+          // Ignore HTMLAudio unlock failure
+        }
+      };
+
+      if (target === "both" || target === "playback") {
+        primeElement(
+          playbackHtmlAudioRef,
+          htmlAudioUnlockedRef,
+          playbackHtmlAudioUrlRef,
+          () => isPlayingRef.current
+        );
+      }
+      if (target === "both" || target === "preview") {
+        primeElement(
+          previewAudioElRef,
+          previewHtmlAudioUnlockedRef,
+          previewAudioUrlRef,
+          () => Boolean(playingPreviewIdRef.current)
+        );
+      }
+    },
+    [ensureAudioContext]
+  );
 
   const awaitAudioContextReady = useCallback(
     async (ctx: AudioContext, timeoutMs = 150): Promise<boolean> => {
@@ -2141,12 +2200,19 @@ export function useVideoStudio() {
     }
     if (playbackHtmlAudioRef.current) {
       try {
-        playbackHtmlAudioRef.current.onloadedmetadata = null;
-        playbackHtmlAudioRef.current.onended = null;
-        playbackHtmlAudioRef.current.onerror = null;
-        playbackHtmlAudioRef.current.pause();
-        playbackHtmlAudioRef.current.removeAttribute("src");
-        playbackHtmlAudioRef.current.load();
+        const el = playbackHtmlAudioRef.current;
+        const curSrc = el.getAttribute("src") || "";
+        const isSilentProbe =
+          !playbackHtmlAudioUrlRef.current && curSrc === SILENT_UNLOCK_WAV_URI;
+        el.onloadedmetadata = null;
+        el.oncanplay = null;
+        el.onended = null;
+        el.onerror = null;
+        if (!isSilentProbe && curSrc) {
+          el.pause();
+          el.removeAttribute("src");
+          el.load();
+        }
       } catch {
         // Ignore HTMLAudio cleanup errors
       }
@@ -2165,15 +2231,26 @@ export function useVideoStudio() {
     }
     if (previewAudioElRef.current) {
       try {
-        previewAudioElRef.current.onended = null;
-        previewAudioElRef.current.onerror = null;
-        previewAudioElRef.current.pause();
-        previewAudioElRef.current.removeAttribute("src");
-        previewAudioElRef.current.load();
+        const el = previewAudioElRef.current;
+        const curSrc = el.getAttribute("src") || "";
+        const isSilentProbe =
+          !previewAudioUrlRef.current && curSrc === SILENT_UNLOCK_WAV_URI;
+        el.onloadedmetadata = null;
+        el.oncanplay = null;
+        el.onended = null;
+        el.onerror = null;
+        if (!isSilentProbe && curSrc) {
+          el.pause();
+          el.removeAttribute("src");
+          el.load();
+        }
       } catch {
         // Ignore
       }
-      previewAudioElRef.current = null;
+    }
+    if (previewAudioUrlRef.current) {
+      URL.revokeObjectURL(previewAudioUrlRef.current);
+      previewAudioUrlRef.current = null;
     }
     if (previewSourceRef.current) {
       try {
@@ -2705,14 +2782,29 @@ export function useVideoStudio() {
           playbackHtmlAudioUrlRef.current = url;
           audio.playbackRate = Math.max(0.5, Math.min(2.5, asset.playbackRate * speed));
           const targetAudioTime = Math.max(0, offsetInScene * asset.playbackRate);
+          let started = false;
+
+          const cleanupUrl = () => {
+            if (playbackHtmlAudioUrlRef.current === url) {
+              URL.revokeObjectURL(url);
+              playbackHtmlAudioUrlRef.current = null;
+            }
+          };
 
           const beginPlay = () => {
             if (
+              started ||
               playbackHtmlAudioRef.current !== audio ||
               playbackHtmlAudioUrlRef.current !== url
             ) {
               return;
             }
+            if (targetAudioTime > 0.02 && audio.readyState < 1) {
+              return;
+            }
+            started = true;
+            audio.onloadedmetadata = null;
+            audio.oncanplay = null;
             try {
               if (targetAudioTime > 0.02 && Number.isFinite(audio.duration)) {
                 audio.currentTime = Math.min(
@@ -2723,20 +2815,49 @@ export function useVideoStudio() {
             } catch {
               // Ignore seek errors
             }
-            void audio.play().catch(() => {});
-          };
-
-          audio.onended = () => {
-            if (playbackHtmlAudioUrlRef.current === url) {
-              URL.revokeObjectURL(url);
-              playbackHtmlAudioUrlRef.current = null;
+            const p = audio.play();
+            if (p && typeof p.then === "function") {
+              p.then(() => {
+                htmlAudioUnlockedRef.current = true;
+              }).catch(() => {
+                if (
+                  playbackHtmlAudioRef.current === audio &&
+                  playbackHtmlAudioUrlRef.current === url
+                ) {
+                  cleanupUrl();
+                  if (
+                    ctx.state === "running" &&
+                    isPlayingRef.current &&
+                    !activeSourceRef.current
+                  ) {
+                    startAudioForOffset(currentTimeRef.current, false);
+                  }
+                }
+              });
             }
           };
+
+          audio.onended = cleanupUrl;
+          audio.onerror = () => {
+            if (
+              playbackHtmlAudioRef.current === audio &&
+              playbackHtmlAudioUrlRef.current === url
+            ) {
+              cleanupUrl();
+              if (
+                ctx.state === "running" &&
+                isPlayingRef.current &&
+                !activeSourceRef.current
+              ) {
+                startAudioForOffset(currentTimeRef.current, false);
+              }
+            }
+          };
+          audio.onloadedmetadata = beginPlay;
+          audio.oncanplay = beginPlay;
           audio.src = url;
-          if (targetAudioTime <= 0.02) {
+          if (targetAudioTime <= 0.02 || audio.readyState >= 1) {
             beginPlay();
-          } else {
-            audio.onloadedmetadata = beginPlay;
           }
           return;
         } catch {
@@ -2811,60 +2932,114 @@ export function useVideoStudio() {
       speedOverride?: number;
       forceBrowserVoice?: boolean;
     }) => {
-      unlockAudioContext();
       if (playingPreviewIdRef.current === opts.previewId) {
         stopAudioPreview();
         return;
       }
 
       pausePlayback();
+      unlockAudioContext("preview");
 
       const epoch = previewEpochRef.current + 1;
       previewEpochRef.current = epoch;
       playingPreviewIdRef.current = opts.previewId;
       setPlayingPreviewId(opts.previewId);
 
-      const playHtmlAudioUrl = (url: string, rate = 1): Promise<boolean> =>
+      const playHtmlAudioUrl = (
+        url: string,
+        rate = 1,
+        isObjectUrl = false
+      ): Promise<boolean> =>
         new Promise((resolve) => {
+          let settled = false;
+          const finish = (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            resolve(ok);
+          };
+          const revokeIfCurrent = () => {
+            if (isObjectUrl && previewAudioUrlRef.current === url) {
+              URL.revokeObjectURL(url);
+              previewAudioUrlRef.current = null;
+            }
+          };
           try {
-            const audio = new Audio(url);
-            audio.playbackRate = Math.max(0.5, Math.min(2.5, rate));
+            const audio = previewAudioElRef.current || new Audio();
+            audio.preload = "auto";
             previewAudioElRef.current = audio;
-            audio.onended = () => {
+            audio.onloadedmetadata = null;
+            audio.oncanplay = null;
+            audio.onended = null;
+            audio.onerror = null;
+            if (previewAudioUrlRef.current && previewAudioUrlRef.current !== url) {
+              URL.revokeObjectURL(previewAudioUrlRef.current);
+              previewAudioUrlRef.current = null;
+            }
+            previewAudioUrlRef.current = isObjectUrl ? url : null;
+            const clampedRate = Math.max(0.5, Math.min(2.5, rate));
+            const applyPitchAndRate = () => {
+              audio.defaultPlaybackRate = clampedRate;
+              audio.playbackRate = clampedRate;
+              const pitchAudio = audio as HTMLAudioElement & {
+                preservesPitch?: boolean;
+                mozPreservesPitch?: boolean;
+                webkitPreservesPitch?: boolean;
+              };
+              pitchAudio.preservesPitch = true;
+              pitchAudio.mozPreservesPitch = true;
+              pitchAudio.webkitPreservesPitch = true;
+            };
+            applyPitchAndRate();
+            audio.onloadedmetadata = () => {
               if (previewEpochRef.current === epoch) {
-                previewAudioElRef.current = null;
+                applyPitchAndRate();
+              }
+            };
+            audio.onended = () => {
+              revokeIfCurrent();
+              if (previewEpochRef.current === epoch) {
                 playingPreviewIdRef.current = null;
                 setPlayingPreviewId(null);
               }
             };
             audio.onerror = () => {
-              if (previewAudioElRef.current === audio) {
-                previewAudioElRef.current = null;
+              revokeIfCurrent();
+              if (previewEpochRef.current === epoch && !settled) {
+                finish(false);
+              } else if (previewEpochRef.current === epoch) {
+                playingPreviewIdRef.current = null;
+                setPlayingPreviewId(null);
               }
-              resolve(false);
             };
+            audio.src = url;
+            applyPitchAndRate();
             const p = audio.play();
             if (p && typeof p.then === "function") {
               p.then(() => {
+                previewHtmlAudioUnlockedRef.current = true;
                 if (previewEpochRef.current !== epoch) {
                   try {
                     audio.pause();
                   } catch {
                     // Ignore
                   }
+                  revokeIfCurrent();
+                  finish(false);
+                  return;
                 }
-                resolve(true);
+                applyPitchAndRate();
+                finish(true);
               }).catch(() => {
-                if (previewAudioElRef.current === audio) {
-                  previewAudioElRef.current = null;
-                }
-                resolve(false);
+                revokeIfCurrent();
+                finish(false);
               });
             } else {
-              resolve(true);
+              previewHtmlAudioUnlockedRef.current = true;
+              finish(true);
             }
           } catch {
-            resolve(false);
+            revokeIfCurrent();
+            finish(false);
           }
         });
 
@@ -3131,6 +3306,32 @@ export function useVideoStudio() {
               clipDuration = Math.max(0, endOffset - startOffset);
             }
 
+            const baseAssetRate = asset?.playbackRate || 1;
+            const segAudioForPreview =
+              opts.segmentIndex !== undefined
+                ? asset?.segmentAudios?.[opts.segmentIndex]
+                : undefined;
+            const recordedSpeed = normalizeTtsSpeed(
+              opts.segmentIndex !== undefined
+                ? (segAudioForPreview?.speedUsed ??
+                    targetSpan?.speedUsed ??
+                    asset?.speedUsed ??
+                    DEFAULT_TTS_SPEED)
+                : (asset?.speedUsed ?? DEFAULT_TTS_SPEED)
+            );
+            const requestedSpeed =
+              typeof opts.speedOverride === "number"
+                ? normalizeTtsSpeed(opts.speedOverride)
+                : undefined;
+            const effectivePreviewRate = requestedSpeed
+              ? Math.max(
+                  0.5,
+                  Math.min(2.5, (requestedSpeed / recordedSpeed) * baseAssetRate)
+                )
+              : baseAssetRate;
+            const needsPitchPreservedRate =
+              Math.abs(effectivePreviewRate - baseAssetRate) > 0.005;
+
             const hasElevenLabsAudio = Boolean(
               asset?.audioBuffer &&
                 !targetScene?.audioCleared &&
@@ -3141,10 +3342,10 @@ export function useVideoStudio() {
                     clipDuration > 0.04)
             );
 
-            if (hasElevenLabsAudio && asset?.audioBuffer) {
+            if (hasElevenLabsAudio && asset?.audioBuffer && !needsPitchPreservedRate) {
               const ctx = ensureAudioContext();
-              if (ctx.state === "suspended") {
-                await ctx.resume().catch(() => {});
+              if (ctx.state !== "running") {
+                await awaitAudioContextReady(ctx, 120);
               }
               if (previewEpochRef.current !== epoch) return;
 
@@ -3153,7 +3354,7 @@ export function useVideoStudio() {
                 const playDur = Math.max(0.05, clipDuration);
                 const source = ctx.createBufferSource();
                 source.buffer = buf;
-                source.playbackRate.value = asset.playbackRate || 1;
+                source.playbackRate.value = effectivePreviewRate;
 
                 const gain = ctx.createGain();
                 gain.gain.value = asset.gainMultiplier ?? 1;
@@ -3181,14 +3382,124 @@ export function useVideoStudio() {
               }
             }
 
+            // In-memory HTMLAudio fallback (also used when speed preview differs so preservesPitch keeps voice natural)
+            if (
+              asset &&
+              targetScene &&
+              !targetScene.audioCleared &&
+              !(opts.segmentIndex !== undefined && targetSeg?.audioCleared)
+            ) {
+              const rate = effectivePreviewRate;
+              if (opts.segmentIndex !== undefined) {
+                const segAudio = asset.segmentAudios?.[opts.segmentIndex];
+                if (
+                  segAudio &&
+                  !segAudio.isPlaceholder &&
+                  segAudio.mp3Bytes &&
+                  segAudio.mp3Bytes.byteLength > 128
+                ) {
+                  const blobUrl = URL.createObjectURL(
+                    new Blob([segAudio.mp3Bytes.slice()], { type: "audio/mpeg" })
+                  );
+                  const ok = await playHtmlAudioUrl(blobUrl, rate, true);
+                  if (ok || previewEpochRef.current !== epoch) return;
+                } else if (
+                  segAudio &&
+                  !segAudio.isPlaceholder &&
+                  segAudio.wavBytes &&
+                  segAudio.wavBytes.byteLength > 44 &&
+                  !isPcm16WavSilent(segAudio.wavBytes)
+                ) {
+                  const blobUrl = URL.createObjectURL(
+                    new Blob([segAudio.wavBytes.slice()], { type: "audio/wav" })
+                  );
+                  const ok = await playHtmlAudioUrl(blobUrl, rate, true);
+                  if (ok || previewEpochRef.current !== epoch) return;
+                } else if (
+                  asset.rawWav.byteLength > 44 &&
+                  clipDuration > 0.04
+                ) {
+                  const sliced = sliceWavBySeconds(
+                    asset.rawWav,
+                    startOffset,
+                    endOffset
+                  );
+                  if (sliced.byteLength > 44 && !isPcm16WavSilent(sliced)) {
+                    const blobUrl = URL.createObjectURL(
+                      new Blob([sliced.slice()], { type: "audio/wav" })
+                    );
+                    const ok = await playHtmlAudioUrl(blobUrl, rate, true);
+                    if (ok || previewEpochRef.current !== epoch) return;
+                  }
+                }
+              } else if (
+                asset.rawWav.byteLength > 44 &&
+                !isPcm16WavSilent(asset.rawWav)
+              ) {
+                const fullWav =
+                  opts.startSecInScene !== undefined ||
+                  opts.endSecInScene !== undefined
+                    ? sliceWavBySeconds(asset.rawWav, startOffset, endOffset)
+                    : asset.rawWav;
+                if (fullWav.byteLength > 44 && !isPcm16WavSilent(fullWav)) {
+                  const blobUrl = URL.createObjectURL(
+                    new Blob([fullWav.slice()], { type: "audio/wav" })
+                  );
+                  const ok = await playHtmlAudioUrl(blobUrl, rate, true);
+                  if (ok || previewEpochRef.current !== epoch) return;
+                }
+              }
+            }
+
             // Direct HTMLAudioElement fallback from /audio/<matchedFile> if WebAudio wasn't available or scene wasn't stitched
             if (
               targetScene &&
               !targetScene.audioCleared &&
               !(opts.segmentIndex !== undefined && targetSeg?.audioCleared)
             ) {
+              if (serverAudioFilesRef.current.length === 0) {
+                try {
+                  const stRes = await fetch("/api/audio/status", {
+                    cache: "no-store",
+                  });
+                  if (stRes.ok) {
+                    const stData = (await stRes.json().catch(() => null)) as {
+                      ok?: boolean;
+                      files?: string[];
+                      speedByFile?: Record<string, number>;
+                    } | null;
+                    if (stData?.ok && Array.isArray(stData.files)) {
+                      serverAudioFilesRef.current = stData.files;
+                      setServerAudioFiles(stData.files);
+                    }
+                    if (stData?.ok && stData.speedByFile && typeof stData.speedByFile === "object") {
+                      serverAudioSpeedByFileRef.current = stData.speedByFile;
+                    }
+                  }
+                } catch {
+                  // Ignore status fetch failure
+                }
+                if (previewEpochRef.current !== epoch) return;
+              }
+
               const segIdx = opts.segmentIndex ?? 0;
-              const matchedFile = sortPreferredSlotFilenames(
+              const segTextForName =
+                parseNarrationWithBullets(
+                  targetSeg?.text ?? opts.fallbackText ?? targetScene.narration ?? ""
+                ).spokenText ||
+                targetSeg?.text ||
+                opts.fallbackText ||
+                "";
+              const descriptiveCandidate = buildDescriptiveAudioFilename(
+                targetScene.index,
+                segIdx,
+                segTextForName
+              );
+              const legacyCandidate = getSegmentAudioFilename(
+                targetScene.index,
+                segIdx
+              );
+              const serverMatches = sortPreferredSlotFilenames(
                 serverAudioFilesRef.current.filter((name) => {
                   const slot = parseAudioSlotFromFilename(name);
                   return (
@@ -3196,12 +3507,36 @@ export function useVideoStudio() {
                     slot.sceneIndex === targetScene.index &&
                     slot.segmentIndexZeroBased === segIdx
                   );
-                })
-              )[0];
-              if (matchedFile) {
+                }),
+                descriptiveCandidate
+              );
+              const candidates = Array.from(
+                new Set(
+                  [...serverMatches, descriptiveCandidate, legacyCandidate].filter(
+                    Boolean
+                  )
+                )
+              );
+              for (const candidate of candidates) {
+                if (previewEpochRef.current !== epoch) return;
+                const fileRecordedSpeed =
+                  serverAudioSpeedByFileRef.current[candidate] ??
+                  recordedSpeed ??
+                  DEFAULT_TTS_SPEED;
+                const filePreviewRate = requestedSpeed
+                  ? Math.max(
+                      0.5,
+                      Math.min(
+                        2.5,
+                        (requestedSpeed / Math.max(0.5, fileRecordedSpeed)) *
+                          baseAssetRate
+                      )
+                    )
+                  : baseAssetRate;
                 const ok = await playHtmlAudioUrl(
-                  `/audio/${encodeURIComponent(matchedFile)}?t=${Date.now()}`,
-                  asset?.playbackRate || 1
+                  `/audio/${encodeURIComponent(candidate)}?t=${Date.now()}`,
+                  filePreviewRate,
+                  false
                 );
                 if (ok || previewEpochRef.current !== epoch) return;
               }
@@ -3216,7 +3551,13 @@ export function useVideoStudio() {
         }
       })();
     },
-    [unlockAudioContext, stopAudioPreview, pausePlayback, ensureAudioContext]
+    [
+      unlockAudioContext,
+      awaitAudioContextReady,
+      stopAudioPreview,
+      pausePlayback,
+      ensureAudioContext,
+    ]
   );
 
   const speakDraftSceneFromIndex = useCallback(
@@ -3788,13 +4129,19 @@ export function useVideoStudio() {
 
       preloadNextScene(lastSceneId);
       if (ctx.state === "suspended") {
-        // Start immediately (HTMLAudio fallback handles suspended AudioContext), and switch to WebAudio once resumed if not already playing
+        // Start immediately (HTMLAudio fallback handles suspended AudioContext), and switch to WebAudio once resumed if HTMLAudio isn't actively playing
         maybeEnsureAndPlayScene(lastSceneId, clampedStart);
         void ctx
           .resume()
           .then(() => {
             if (playEpochRef.current !== epoch || !isPlayingRef.current) return;
-            if (!activeSourceRef.current && !playbackHtmlAudioUrlRef.current) {
+            const htmlPlaying = Boolean(
+              playbackHtmlAudioUrlRef.current &&
+                playbackHtmlAudioRef.current &&
+                !playbackHtmlAudioRef.current.paused &&
+                !playbackHtmlAudioRef.current.ended
+            );
+            if (!activeSourceRef.current && !htmlPlaying) {
               playStartOffsetRef.current = currentTimeRef.current;
               playStartCtxTimeRef.current = ctx.currentTime;
               playStartPerfTimeRef.current = performance.now();
@@ -4425,11 +4772,11 @@ export function useVideoStudio() {
 
   const togglePlay = useCallback(() => {
     if (isExportingRef.current || isConvertingMp4Ref.current) return;
-    unlockAudioContext();
     if (isPlayingRef.current) {
       pausePlayback();
       return;
     }
+    unlockAudioContext("playback");
     const { liveTotal } = getLiveTimeline();
     const startFrom =
       currentTimeRef.current >= liveTotal - 0.15 ? 0 : currentTimeRef.current;
@@ -4439,7 +4786,11 @@ export function useVideoStudio() {
     }
     const { entry } = findSceneAtTimeLive(startFrom);
     const targetScene = entry.scene;
-    if (targetScene.audioCleared || audioAssetsRef.current[targetScene.id]) {
+    const ctx = ensureAudioContext();
+    const alreadyLoaded = Boolean(
+      targetScene.audioCleared || audioAssetsRef.current[targetScene.id]
+    );
+    if (alreadyLoaded && ctx.state === "running") {
       startPlaybackFrom(startFrom, false);
       return;
     }
@@ -4447,8 +4798,10 @@ export function useVideoStudio() {
     playEpochRef.current = epoch;
     void (async () => {
       await Promise.all([
-        awaitAudioContextReady(ensureAudioContext(), 140),
-        ensureSceneAudioLoadedRef.current?.(targetScene.id),
+        awaitAudioContextReady(ctx, 120),
+        alreadyLoaded
+          ? Promise.resolve(null)
+          : ensureSceneAudioLoadedRef.current?.(targetScene.id),
       ]);
       if (
         playEpochRef.current !== epoch ||
@@ -4474,8 +4827,8 @@ export function useVideoStudio() {
 
   const playFromStart = useCallback(() => {
     if (isExportingRef.current || isConvertingMp4Ref.current) return;
-    unlockAudioContext();
     pausePlayback();
+    unlockAudioContext("playback");
     currentTimeRef.current = 0;
     lastSelfDrawnTimeRef.current = 0;
     setCurrentTime(0);
@@ -4485,11 +4838,13 @@ export function useVideoStudio() {
       return;
     }
     const firstScene = scenesRef.current[0];
-    if (
+    const ctx = ensureAudioContext();
+    const alreadyLoaded = Boolean(
       !firstScene ||
-      firstScene.audioCleared ||
-      audioAssetsRef.current[firstScene.id]
-    ) {
+        firstScene.audioCleared ||
+        audioAssetsRef.current[firstScene.id]
+    );
+    if (alreadyLoaded && ctx.state === "running") {
       startPlaybackFrom(0, false);
       return;
     }
@@ -4497,8 +4852,10 @@ export function useVideoStudio() {
     playEpochRef.current = epoch;
     void (async () => {
       await Promise.all([
-        awaitAudioContextReady(ensureAudioContext(), 140),
-        ensureSceneAudioLoadedRef.current?.(firstScene.id),
+        awaitAudioContextReady(ctx, 120),
+        alreadyLoaded
+          ? Promise.resolve(null)
+          : ensureSceneAudioLoadedRef.current?.(firstScene.id),
       ]);
       if (
         playEpochRef.current !== epoch ||
@@ -4521,7 +4878,7 @@ export function useVideoStudio() {
 
   const beginScrub = useCallback(() => {
     if (isExportingRef.current || isConvertingMp4Ref.current) return;
-    unlockAudioContext();
+    unlockAudioContext("playback");
     if (isScrubbingRef.current) return;
     isScrubbingRef.current = true;
     wasPlayingBeforeScrubRef.current = isPlayingRef.current;
@@ -4577,12 +4934,38 @@ export function useVideoStudio() {
         !isExportingRef.current &&
         !isConvertingMp4Ref.current
       ) {
-        startPlaybackFrom(clamped, false);
+        unlockAudioContext("playback");
+        const ctx = ensureAudioContext();
+        if (draftVoiceModeRef.current || ctx.state === "running") {
+          startPlaybackFrom(clamped, false);
+        } else {
+          const epoch = playEpochRef.current + 1;
+          playEpochRef.current = epoch;
+          void awaitAudioContextReady(ctx, 100).then(() => {
+            if (
+              playEpochRef.current !== epoch ||
+              isPlayingRef.current ||
+              isExportingRef.current ||
+              isConvertingMp4Ref.current
+            ) {
+              return;
+            }
+            startPlaybackFrom(clamped, false);
+          });
+        }
       } else {
         syncBackgroundVideoPlayback(false, clamped);
       }
     },
-    [getLiveTimeline, drawFrameAt, startPlaybackFrom, syncBackgroundVideoPlayback]
+    [
+      getLiveTimeline,
+      drawFrameAt,
+      unlockAudioContext,
+      ensureAudioContext,
+      awaitAudioContextReady,
+      startPlaybackFrom,
+      syncBackgroundVideoPlayback,
+    ]
   );
 
   const seekTo = useCallback(
@@ -4619,7 +5002,7 @@ export function useVideoStudio() {
     (sceneId: string, autoPlay = true) => {
       if (isExportingRef.current || isConvertingMp4Ref.current) return;
       pausePlayback();
-      if (autoPlay) unlockAudioContext();
+      if (autoPlay) unlockAudioContext("playback");
       const { live } = getLiveTimeline();
       const idx = live.findIndex((t) => t.scene.id === sceneId);
       if (idx < 0) return;
@@ -4636,7 +5019,12 @@ export function useVideoStudio() {
         return;
       }
 
-      if (audioAssetsRef.current[sceneId]) {
+      const ctx = ensureAudioContext();
+      const targetScene = scenesRef.current.find((s) => s.id === sceneId);
+      const alreadyLoaded = Boolean(
+        targetScene?.audioCleared || audioAssetsRef.current[sceneId]
+      );
+      if (alreadyLoaded && ctx.state === "running") {
         startPlaybackFrom(entry.startSec, false);
         return;
       }
@@ -4645,8 +5033,10 @@ export function useVideoStudio() {
       playEpochRef.current = epoch;
       void (async () => {
         await Promise.all([
-          awaitAudioContextReady(ensureAudioContext(), 140),
-          ensureSceneAudioLoadedRef.current?.(sceneId),
+          awaitAudioContextReady(ctx, 120),
+          alreadyLoaded
+            ? Promise.resolve(audioAssetsRef.current[sceneId] ?? null)
+            : ensureSceneAudioLoadedRef.current?.(sceneId),
         ]);
         if (playEpochRef.current !== epoch || isExportingRef.current) return;
         const { live: freshLive } = getLiveTimeline();
@@ -4693,19 +5083,39 @@ export function useVideoStudio() {
       ? new Promise((resolve) => setTimeout(resolve, 300))
       : Promise.resolve();
     try {
-      const [res, audioStatusRes] = await Promise.all([
+      const [res, audioStatusRes, videoStatusRes] = await Promise.all([
         fetch("/api/health", { cache: "no-store" }),
         fetch("/api/audio/status", { cache: "no-store" }).catch(() => null),
+        fetch("/api/videos/status", { cache: "no-store" }).catch(() => null),
         minFeedbackDelay,
       ]);
       if (audioStatusRes && audioStatusRes.ok) {
         const audioData = (await audioStatusRes.json().catch(() => null)) as {
           ok?: boolean;
           files?: string[];
+          voiceByFile?: Record<string, string>;
+          speedByFile?: Record<string, number>;
         } | null;
         if (audioData?.ok && Array.isArray(audioData.files)) {
           serverAudioFilesRef.current = audioData.files;
           setServerAudioFiles(audioData.files);
+        }
+        if (audioData?.ok && audioData.voiceByFile && typeof audioData.voiceByFile === "object") {
+          serverAudioVoiceByFileRef.current = audioData.voiceByFile;
+          setServerAudioVoiceByFile(audioData.voiceByFile);
+        }
+        if (audioData?.ok && audioData.speedByFile && typeof audioData.speedByFile === "object") {
+          serverAudioSpeedByFileRef.current = audioData.speedByFile;
+        }
+      }
+      if (videoStatusRes && videoStatusRes.ok) {
+        const videoData = (await videoStatusRes.json().catch(() => null)) as {
+          ok?: boolean;
+          files?: string[];
+        } | null;
+        if (videoData?.ok && Array.isArray(videoData.files)) {
+          serverVideoFilesRef.current = videoData.files;
+          setServerVideoFiles(videoData.files);
         }
       }
       if (!res.ok) {
@@ -5064,6 +5474,23 @@ export function useVideoStudio() {
         if (!chunkBypassCache) {
           const localHit = localMp3BySegIndex.get(segmentIndex);
           if (localHit) {
+            const segOverrideVoice =
+              scene.segments?.[segmentIndex]?.voiceIdOverride?.trim() ||
+              scene.voiceIdOverride?.trim();
+            const metaVoice = lastGeneratedMetaRef.current[scene.id]?.voiceId;
+            const resolvedLocalVoice =
+              (segOverrideVoice && segOverrideVoice !== ENV_VOICE_ID_TOKEN
+                ? segOverrideVoice
+                : undefined) ||
+              serverAudioVoiceByFileRef.current[localHit.filename] ||
+              (metaVoice && metaVoice !== "public/audio" && metaVoice !== ENV_VOICE_ID_TOKEN
+                ? metaVoice
+                : undefined) ||
+              (chunkVoice && chunkVoice !== ENV_VOICE_ID_TOKEN
+                ? chunkVoice
+                : undefined) ||
+              serverVoiceIdRef.current ||
+              "";
             return {
               filename: localHit.filename,
               wavBytes: localHit.wavBytes,
@@ -5073,8 +5500,10 @@ export function useVideoStudio() {
               cached: true,
               source: "local-mp3",
               modelUsed: "local-mp3",
-              voiceId: "public/audio",
-              speed: normalizeTtsSpeed(chunkSpeed),
+              voiceId: resolvedLocalVoice,
+              speed:
+                serverAudioSpeedByFileRef.current[localHit.filename] ??
+                DEFAULT_TTS_SPEED,
               words: localHit.words,
             };
           }
@@ -5469,10 +5898,18 @@ export function useVideoStudio() {
               ?.modelUsed ||
             chosenModel ||
             DEFAULT_TTS_MODEL;
-        const resolvedVoiceId = allLocalMp3
-          ? "public/audio"
-          : groupResults.find((r) => r.voiceId && r.voiceId !== "public/audio")
-              ?.voiceId || effectiveVoiceForSig;
+        const resolvedVoiceId =
+          groupResults.find(
+            (r) => r.voiceId && r.voiceId !== "public/audio" && r.voiceId !== ENV_VOICE_ID_TOKEN
+          )?.voiceId ||
+          (lastGeneratedMetaRef.current[scene.id]?.voiceId &&
+          lastGeneratedMetaRef.current[scene.id]?.voiceId !== "public/audio" &&
+          lastGeneratedMetaRef.current[scene.id]?.voiceId !== ENV_VOICE_ID_TOKEN
+            ? lastGeneratedMetaRef.current[scene.id]?.voiceId
+            : undefined) ||
+          (effectiveVoiceForSig !== ENV_VOICE_ID_TOKEN
+            ? effectiveVoiceForSig
+            : serverVoiceIdRef.current || "");
 
         const lastSegPause =
           scene.segments[scene.segments.length - 1]?.pauseAfterSec;
@@ -5749,6 +6186,7 @@ export function useVideoStudio() {
         source: "local-mp3" | "cache-idb" | "cache-server" | "api-fresh";
         modelUsed?: string;
         voiceId?: string;
+        speed?: number;
         words?: ServerWordTiming[];
       }[] = [];
 
@@ -5853,10 +6291,18 @@ export function useVideoStudio() {
             ?.modelUsed ||
           chosenModel ||
           DEFAULT_TTS_MODEL;
-      const resolvedVoiceId = allLocalSingle
-        ? "public/audio"
-        : chunkResults.find((r) => r.voiceId && r.voiceId !== "public/audio")
-            ?.voiceId || effectiveSingleVoice;
+      const resolvedVoiceId =
+        chunkResults.find(
+          (r) => r.voiceId && r.voiceId !== "public/audio" && r.voiceId !== ENV_VOICE_ID_TOKEN
+        )?.voiceId ||
+        (lastGeneratedMetaRef.current[scene.id]?.voiceId &&
+        lastGeneratedMetaRef.current[scene.id]?.voiceId !== "public/audio" &&
+        lastGeneratedMetaRef.current[scene.id]?.voiceId !== ENV_VOICE_ID_TOKEN
+          ? lastGeneratedMetaRef.current[scene.id]?.voiceId
+          : undefined) ||
+        (effectiveSingleVoice !== ENV_VOICE_ID_TOKEN
+          ? effectiveSingleVoice
+          : serverVoiceIdRef.current || "");
 
       if (!allLocalSingle) {
         pinnedModelByVoiceRef.current[effectiveSingleVoice] = modelUsed;
@@ -5893,6 +6339,8 @@ export function useVideoStudio() {
                 wavBytes: chunkResults[0].wavBytes,
                 mp3Bytes: chunkResults[0].mp3Bytes,
                 source: chunkResults[0].source,
+                voiceId: chunkResults[0].voiceId || resolvedVoiceId,
+                speedUsed: chunkResults[0].speed ?? effectiveSingleSpeed,
               },
             ]
           : [
@@ -6125,34 +6573,77 @@ export function useVideoStudio() {
 
           if (!mp3Bytes || mp3Bytes.byteLength === 0) continue;
 
+          const segVoiceRaw =
+            segAudio?.voiceId ||
+            scene.segments?.[segIdx]?.voiceIdOverride?.trim() ||
+            scene.voiceIdOverride?.trim() ||
+            asset.voiceUsed ||
+            (activeVoiceRef.current !== ENV_VOICE_ID_TOKEN
+              ? activeVoiceRef.current
+              : serverVoiceIdRef.current || undefined);
+          const segVoiceResolved =
+            segVoiceRaw &&
+            segVoiceRaw !== "public/audio" &&
+            segVoiceRaw !== ENV_VOICE_ID_TOKEN
+              ? segVoiceRaw
+              : undefined;
+          const segSpeedResolved = normalizeTtsSpeed(
+            segAudio?.speedUsed ??
+              scene.segments?.[segIdx]?.speedOverride ??
+              scene.speedOverride ??
+              asset.speedUsed ??
+              ttsSpeedRef.current
+          );
+
           const res = await fetch("/api/audio/sync-file", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               filename,
               base64: uint8ArrayToBase64(mp3Bytes),
+              ...(segVoiceResolved ? { voiceId: segVoiceResolved } : {}),
+              speed: segSpeedResolved,
             }),
           });
           if (res.ok) {
             anyUploaded = true;
+            const replacedNames: string[] = [];
             const nextServerFiles = [
               ...serverAudioFilesRef.current.filter((existingName) => {
                 const slot = parseAudioSlotFromFilename(existingName);
-                return !(
+                const isSameSlot =
                   slot &&
                   slot.sceneIndex === scene.index &&
-                  slot.segmentIndexZeroBased === segIdx
-                );
+                  slot.segmentIndexZeroBased === segIdx;
+                if (isSameSlot) replacedNames.push(existingName);
+                return !isSameSlot;
               }),
               filename,
             ];
             serverAudioFilesRef.current = nextServerFiles;
             setServerAudioFiles(nextServerFiles);
+            if (segVoiceResolved) {
+              const nextVoiceMap = { ...serverAudioVoiceByFileRef.current };
+              for (const oldName of replacedNames) {
+                delete nextVoiceMap[oldName];
+              }
+              nextVoiceMap[filename] = segVoiceResolved;
+              serverAudioVoiceByFileRef.current = nextVoiceMap;
+              setServerAudioVoiceByFile(nextVoiceMap);
+            }
+            const nextSpeedMap = { ...serverAudioSpeedByFileRef.current };
+            for (const oldName of replacedNames) {
+              delete nextSpeedMap[oldName];
+            }
+            nextSpeedMap[filename] = segSpeedResolved;
+            serverAudioSpeedByFileRef.current = nextSpeedMap;
             if (updatedSegAudios && updatedSegAudios[segIdx]) {
               updatedSegAudios[segIdx] = {
                 ...updatedSegAudios[segIdx],
                 filename,
                 mp3Bytes,
+                ...(segVoiceResolved ? { voiceId: segVoiceResolved } : {}),
+                speedUsed: segSpeedResolved,
               };
             }
           }
@@ -7176,6 +7667,17 @@ export function useVideoStudio() {
             signal
           );
           if (localHit) {
+            const metaVoice = lastGeneratedMetaRef.current[target.id]?.voiceId;
+            const resolvedSegLocalVoice =
+              (effectiveSegVoice && effectiveSegVoice !== ENV_VOICE_ID_TOKEN
+                ? effectiveSegVoice
+                : undefined) ||
+              serverAudioVoiceByFileRef.current[localHit.filename] ||
+              (metaVoice && metaVoice !== "public/audio" && metaVoice !== ENV_VOICE_ID_TOKEN
+                ? metaVoice
+                : undefined) ||
+              serverVoiceIdRef.current ||
+              "";
             newSegResult = {
               filename: localHit.filename,
               wavBytes: localHit.wavBytes,
@@ -7185,8 +7687,10 @@ export function useVideoStudio() {
               cached: true,
               source: "local-mp3",
               modelUsed: "local-mp3",
-              voiceId: "public/audio",
-              speed: segSpeed,
+              voiceId: resolvedSegLocalVoice,
+              speed:
+                serverAudioSpeedByFileRef.current[localHit.filename] ??
+                DEFAULT_TTS_SPEED,
               words: localHit.words,
             };
           }
@@ -7683,6 +8187,17 @@ export function useVideoStudio() {
                 signal
               );
               if (sLocal) {
+                const sMetaVoice = lastGeneratedMetaRef.current[target.id]?.voiceId;
+                const sResolvedVoice =
+                  (effSVoice && effSVoice !== ENV_VOICE_ID_TOKEN
+                    ? effSVoice
+                    : undefined) ||
+                  serverAudioVoiceByFileRef.current[sLocal.filename] ||
+                  (sMetaVoice && sMetaVoice !== "public/audio" && sMetaVoice !== ENV_VOICE_ID_TOKEN
+                    ? sMetaVoice
+                    : undefined) ||
+                  serverVoiceIdRef.current ||
+                  "";
                 return {
                   filename: sLocal.filename,
                   wavBytes: sLocal.wavBytes,
@@ -7697,6 +8212,7 @@ export function useVideoStudio() {
                         : 0.65,
                   compactInternalPauses: sDef.compactInternalPauses,
                   source: "local-mp3" as const,
+                  voiceId: sResolvedVoice,
                   speedUsed: sSpd,
                   words: sLocal.words,
                   isPlaceholder: false,
@@ -7849,6 +8365,12 @@ export function useVideoStudio() {
               wavBytes: si.isPlaceholder ? new Uint8Array(0) : si.wavBytes,
               mp3Bytes: si.isPlaceholder ? undefined : si.mp3Bytes,
               source: si.source ?? "cache-idb",
+              ...("voiceId" in si && typeof si.voiceId === "string" && si.voiceId
+                ? { voiceId: si.voiceId }
+                : idx === segmentIndex && newSegResult?.voiceId
+                  ? { voiceId: newSegResult.voiceId }
+                  : {}),
+              speedUsed: si.speedUsed,
               ...(si.isPlaceholder ? { isPlaceholder: true } : {}),
               gainMultiplier: si.gainMultiplier,
               words: si.words,
@@ -8761,6 +9283,73 @@ export function useVideoStudio() {
       if (segmentIndex < 0 || segmentIndex >= existing.segments.length) return;
       const removedSeg = existing.segments[segmentIndex];
       const oldSegCount = existing.segments.length;
+      const existingAsset = audioAssetsRef.current[sceneId];
+      const undoPrevOffsetSec =
+        timingOffsetsRef.current.segmentOffsetsSec[`${sceneId}::seg-${segmentIndex}`];
+      const undoPrevSpan = existingAsset?.segmentSpans?.[segmentIndex]
+        ? { ...existingAsset.segmentSpans[segmentIndex] }
+        : undefined;
+      let undoPrevSegAudio: SceneSegmentAudioData | undefined =
+        existingAsset?.segmentAudios?.[segmentIndex]
+          ? {
+              ...existingAsset.segmentAudios[segmentIndex],
+              wavBytes: existingAsset.segmentAudios[segmentIndex].wavBytes.slice(),
+              mp3Bytes: existingAsset.segmentAudios[segmentIndex].mp3Bytes
+                ? existingAsset.segmentAudios[segmentIndex].mp3Bytes!.slice()
+                : undefined,
+            }
+          : undefined;
+      if (
+        existingAsset &&
+        existingAsset.rawWav.byteLength > 44 &&
+        undoPrevSpan &&
+        (!undoPrevSegAudio || undoPrevSegAudio.wavBytes.byteLength <= 44)
+      ) {
+        const oldRawDur = Math.max(
+          0.01,
+          existingAsset.rawDurationSec || existingAsset.audioBuffer.duration
+        );
+        const spS =
+          typeof undoPrevSpan.startSec === "number"
+            ? undoPrevSpan.startSec
+            : undoPrevSpan.startProgress * oldRawDur;
+        const spE =
+          typeof undoPrevSpan.endSec === "number"
+            ? undoPrevSpan.endSec
+            : undoPrevSpan.endProgress * oldRawDur;
+        if (spE - spS > 0.05) {
+          const slicedBackup = sliceWavBySeconds(existingAsset.rawWav, spS, spE);
+          if (slicedBackup.byteLength > 44) {
+            undoPrevSegAudio = {
+              filename:
+                undoPrevSegAudio?.filename ||
+                getSegmentAudioFilename(existing.index, segmentIndex),
+              wavBytes: slicedBackup.slice(),
+              mp3Bytes: undoPrevSegAudio?.mp3Bytes,
+              source: undoPrevSegAudio?.source || undoPrevSpan.segmentSource || "cache-server",
+              gainMultiplier: undoPrevSegAudio?.gainMultiplier ?? 1,
+              words: undoPrevSegAudio?.words,
+              modelUsed: undoPrevSegAudio?.modelUsed,
+              voiceId: undoPrevSegAudio?.voiceId,
+              speedUsed: undoPrevSegAudio?.speedUsed,
+            };
+          }
+        }
+      }
+
+      deletedSegmentsStackRef.current = [
+        ...deletedSegmentsStackRef.current,
+        {
+          sceneId: existing.id,
+          sceneIndex: existing.index,
+          segmentIndex,
+          segment: { ...removedSeg },
+          prevSegOffsetSec: undoPrevOffsetSec,
+          prevSegmentSpan: undoPrevSpan,
+          prevSegmentAudio: undoPrevSegAudio,
+        },
+      ];
+      setDeletedSegmentsCount(deletedSegmentsStackRef.current.length);
 
       const nextSegments = existing.segments.filter(
         (_, idx) => idx !== segmentIndex
@@ -8823,7 +9412,6 @@ export function useVideoStudio() {
       };
       setSavedTimingState(timingOffsetsRef.current);
 
-      const existingAsset = audioAssetsRef.current[sceneId];
       const mutationEpoch =
         (sceneAudioMutationSeqRef.current[sceneId] || 0) + 1;
       sceneAudioMutationSeqRef.current[sceneId] = mutationEpoch;
@@ -9041,6 +9629,384 @@ export function useVideoStudio() {
       recordAudioChange,
       reconcileServerAudioFiles,
     ]
+  );
+
+  const undoDeleteSegment = useCallback(async () => {
+    const stack = deletedSegmentsStackRef.current;
+    if (stack.length === 0) return;
+    const entry = stack[stack.length - 1];
+    deletedSegmentsStackRef.current = stack.slice(0, -1);
+    setDeletedSegmentsCount(deletedSegmentsStackRef.current.length);
+
+    const existing = scenesRef.current.find((s) => s.id === entry.sceneId);
+    if (!existing) return;
+
+    const currentSegments = existing.segments ? [...existing.segments] : [];
+    const insertIdx = Math.max(
+      0,
+      Math.min(entry.segmentIndex, currentSegments.length)
+    );
+    const nextSegments = [
+      ...currentSegments.slice(0, insertIdx),
+      entry.segment,
+      ...currentSegments.slice(insertIdx),
+    ];
+    const { narration: nextNarration, subtitleText: nextSubtitle } =
+      buildSceneNarrationFromSegments(nextSegments);
+
+    const nextScenes = scenesRef.current.map((s) =>
+      s.id === entry.sceneId
+        ? {
+            ...s,
+            narration: nextNarration,
+            subtitleText: nextSubtitle,
+            segments: nextSegments,
+          }
+        : s
+    );
+    scenesRef.current = nextScenes;
+    setScenes(nextScenes);
+
+    stopAudioPreview();
+
+    // Shift persisted segment timing offsets back down for segments >= insertIdx
+    const nextSegOffsets: Record<string, number> = {};
+    const segPrefix = `${entry.sceneId}::seg-`;
+    for (const [key, val] of Object.entries(
+      timingOffsetsRef.current.segmentOffsetsSec
+    )) {
+      if (!key.startsWith(segPrefix)) {
+        nextSegOffsets[key] = val;
+        continue;
+      }
+      const oldIdx = Number(key.slice(segPrefix.length));
+      if (!Number.isInteger(oldIdx)) {
+        nextSegOffsets[key] = val;
+        continue;
+      }
+      if (oldIdx >= insertIdx) {
+        nextSegOffsets[`${segPrefix}${oldIdx + 1}`] = val;
+      } else {
+        nextSegOffsets[key] = val;
+      }
+    }
+    if (typeof entry.prevSegOffsetSec === "number") {
+      nextSegOffsets[`${segPrefix}${insertIdx}`] = entry.prevSegOffsetSec;
+    }
+    const nextSceneDurations = {
+      ...timingOffsetsRef.current.sceneDurationsSec,
+    };
+    delete nextSceneDurations[entry.sceneId];
+    const nextSegSpans = {
+      ...timingOffsetsRef.current.segmentSpansByScene,
+    };
+    delete nextSegSpans[entry.sceneId];
+    timingOffsetsRef.current = {
+      ...timingOffsetsRef.current,
+      segmentOffsetsSec: nextSegOffsets,
+      sceneDurationsSec: nextSceneDurations,
+      segmentSpansByScene: nextSegSpans,
+    };
+    setSavedTimingState(timingOffsetsRef.current);
+
+    // Rename shifted server audio files in descending order to avoid slot collisions
+    const renames: { from: string; to: string }[] = [];
+    for (let oldIdx = currentSegments.length - 1; oldIdx >= insertIdx; oldIdx--) {
+      const currentServerName = serverAudioFilesRef.current.find((name) => {
+        const slot = parseAudioSlotFromFilename(name);
+        return (
+          slot !== null &&
+          slot.sceneIndex === existing.index &&
+          slot.segmentIndexZeroBased === oldIdx
+        );
+      });
+      if (!currentServerName) continue;
+      renames.push({
+        from: currentServerName,
+        to: remapAudioFilenameSlot(
+          currentServerName,
+          existing.index,
+          oldIdx + 1,
+          nextSegments[oldIdx + 1]?.text || ""
+        ),
+      });
+    }
+
+    const existingAsset = audioAssetsRef.current[entry.sceneId];
+    const restoredWav = entry.prevSegmentAudio?.wavBytes;
+    let shouldSyncRestoredSegment = false;
+
+    if (
+      existingAsset &&
+      existingAsset.rawWav.byteLength > 44 &&
+      existingAsset.segmentSpans &&
+      existingAsset.segmentSpans.length === currentSegments.length &&
+      restoredWav &&
+      restoredWav.byteLength > 44
+    ) {
+      const oldRawDur = Math.max(
+        0.01,
+        existingAsset.rawDurationSec || existingAsset.audioBuffer.duration
+      );
+      const insertAtSec =
+        insertIdx === 0
+          ? 0
+          : insertIdx < existingAsset.segmentSpans.length
+            ? existingAsset.segmentSpans[insertIdx].startSec ??
+              existingAsset.segmentSpans[insertIdx].startProgress * oldRawDur
+            : oldRawDur;
+      const segCleanText =
+        parseNarrationWithBullets(entry.segment.text).spokenText ||
+        entry.segment.text;
+      const segIsArabic = isPureArabicText(segCleanText);
+      const spliced = replaceSegmentInMergedWav({
+        existingMergedWav: existingAsset.rawWav,
+        oldStartSec: insertAtSec,
+        oldEndSec: insertAtSec,
+        newSegInput: {
+          wavBytes: restoredWav,
+          gainMultiplier: entry.prevSegmentAudio?.gainMultiplier ?? 1,
+          pauseBeforeSec: entry.segment.pauseBeforeSec,
+          pauseAfterSec:
+            typeof entry.segment.pauseAfterSec === "number"
+              ? entry.segment.pauseAfterSec
+              : segIsArabic
+                ? 0.45
+                : 0.65,
+          compactInternalPauses: entry.segment.compactInternalPauses,
+        },
+      });
+      const newTotalSec = Math.max(0.01, spliced.totalSec);
+      const deltaSec = spliced.deltaSec;
+      const restoredSpanBase = entry.prevSegmentSpan;
+      const stitchedSpan: StitchedWavSpan = {
+        startSec: spliced.newSpeechStartSec,
+        endSec: spliced.newSpeechEndSec,
+        trimStartSec: spliced.trimStartSec,
+        trimmedRawDurSec: spliced.trimmedRawDurSec,
+      };
+      const restoredWords =
+        entry.prevSegmentAudio?.words && entry.prevSegmentAudio.words.length > 0
+          ? mapSegmentWordsToScene(entry.prevSegmentAudio.words, stitchedSpan)
+          : [];
+      const insertedSpan: SceneSegmentSpan = {
+        kind: entry.segment.kind,
+        text: entry.segment.text,
+        startSec: spliced.newSpeechStartSec,
+        endSec: spliced.newSpeechEndSec,
+        startProgress: Math.min(1, Math.max(0, spliced.newSpeechStartSec / newTotalSec)),
+        endProgress: Math.min(1, Math.max(0, spliced.newSpeechEndSec / newTotalSec)),
+        verseRef: entry.segment.verseRef,
+        verseArabic: entry.segment.verseArabic,
+        verseTurkish: entry.segment.verseTurkish,
+        verseLines: entry.segment.verseLines,
+        emphasisWords: entry.segment.emphasisWords,
+        wordTimings:
+          restoredWords.length > 0
+            ? restoredWords
+            : restoredSpanBase?.wordTimings?.map((wt) => {
+                const origStart = restoredSpanBase.startSec ?? 0;
+                const shift = spliced.newSpeechStartSec - origStart;
+                return {
+                  ...wt,
+                  startSec: Math.max(0, wt.startSec + shift),
+                  endSec: Math.max(0, wt.endSec + shift),
+                };
+              }),
+        keepTurkishDock: entry.segment.keepTurkishDock,
+        visualPhase: entry.segment.visualPhase,
+        segmentSource:
+          restoredSpanBase?.segmentSource ||
+          entry.prevSegmentAudio?.source ||
+          "cache-server",
+        speedUsed:
+          entry.prevSegmentAudio?.speedUsed ??
+          restoredSpanBase?.speedUsed ??
+          entry.segment.speedOverride,
+      };
+
+      const alignmentWords: TimedWordSpan[] = [];
+      const rebuiltSpans: SceneSegmentSpan[] = [];
+      existingAsset.segmentSpans.forEach((sp, idx) => {
+        if (idx === insertIdx) {
+          if (insertedSpan.wordTimings) alignmentWords.push(...insertedSpan.wordTimings);
+          rebuiltSpans.push(insertedSpan);
+        }
+        const prevS =
+          typeof sp.startSec === "number"
+            ? sp.startSec
+            : sp.startProgress * oldRawDur;
+        const prevE =
+          typeof sp.endSec === "number" ? sp.endSec : sp.endProgress * oldRawDur;
+        const shift = idx >= insertIdx ? deltaSec : 0;
+        const nextS = Math.max(0, Math.min(newTotalSec, prevS + shift));
+        const nextE = Math.max(nextS, Math.min(newTotalSec, prevE + shift));
+        const shiftedWords = sp.wordTimings?.map((wt) => ({
+          ...wt,
+          startSec: Math.max(0, wt.startSec + shift),
+          endSec: Math.max(0, wt.endSec + shift),
+        }));
+        if (shiftedWords) alignmentWords.push(...shiftedWords);
+        rebuiltSpans.push({
+          ...sp,
+          startSec: nextS,
+          endSec: nextE,
+          startProgress: nextS / newTotalSec,
+          endProgress: nextE / newTotalSec,
+          wordTimings: shiftedWords,
+        });
+      });
+      if (insertIdx === existingAsset.segmentSpans.length) {
+        if (insertedSpan.wordTimings) alignmentWords.push(...insertedSpan.wordTimings);
+        rebuiltSpans.push(insertedSpan);
+      }
+
+      const restoredSegAudioEntry: SceneSegmentAudioData = {
+        ...(entry.prevSegmentAudio || {
+          filename: buildDescriptiveAudioFilename(
+            existing.index,
+            insertIdx,
+            segCleanText
+          ),
+          wavBytes: restoredWav,
+          source: "cache-server",
+        }),
+        filename: buildDescriptiveAudioFilename(
+          existing.index,
+          insertIdx,
+          segCleanText
+        ),
+        wavBytes: restoredWav,
+        source:
+          entry.prevSegmentAudio?.source === "local-mp3"
+            ? "api-fresh"
+            : entry.prevSegmentAudio?.source || "api-fresh",
+      };
+      const baseSegAudios = existingAsset.segmentAudios
+        ? [...existingAsset.segmentAudios]
+        : currentSegments.map((sDef, idx) => ({
+            filename: getSegmentAudioFilename(existing.index, idx),
+            wavBytes: new Uint8Array(0),
+            source:
+              existingAsset.segmentSpans?.[idx]?.segmentSource ?? "cache-idb",
+          }));
+      const nextSegmentAudios = [
+        ...baseSegAudios.slice(0, insertIdx),
+        restoredSegAudioEntry,
+        ...baseSegAudios.slice(insertIdx),
+      ].map((sa, idx) => ({
+        ...sa,
+        filename: remapAudioFilenameSlot(
+          sa.filename,
+          existing.index,
+          idx,
+          nextSegments[idx]?.text || ""
+        ),
+      }));
+
+      try {
+        const ctx = ensureAudioContext();
+        const decodedBuf = await ctx.decodeAudioData(
+          spliced.mergedWav.slice().buffer
+        );
+        const restoredAsset: SceneAudioAsset = {
+          ...existingAsset,
+          rawWav: spliced.mergedWav,
+          audioBuffer: decodedBuf,
+          rawDurationSec: decodedBuf.duration,
+          durationSec: decodedBuf.duration / (existingAsset.playbackRate || 1),
+          segmentSpans: rebuiltSpans,
+          segmentAudios: nextSegmentAudios,
+          alignmentWords: alignmentWords.length > 0 ? alignmentWords : undefined,
+        };
+        const nextAssetsMap = {
+          ...audioAssetsRef.current,
+          [entry.sceneId]: restoredAsset,
+        };
+        audioAssetsRef.current = nextAssetsMap;
+        setAudioAssetsState(nextAssetsMap);
+        shouldSyncRestoredSegment = true;
+      } catch {
+        // Fallback: drop cached scene asset so user/refresh can re-stitch
+        const next = { ...audioAssetsRef.current };
+        delete next[entry.sceneId];
+        audioAssetsRef.current = next;
+        setAudioAssetsState(next);
+      }
+    } else {
+      delete lastGeneratedMetaRef.current[entry.sceneId];
+      pendingRowRevoiceScenesRef.current.add(entry.sceneId);
+      if (audioAssetsRef.current[entry.sceneId]) {
+        const next = { ...audioAssetsRef.current };
+        delete next[entry.sceneId];
+        audioAssetsRef.current = next;
+        setAudioAssetsState(next);
+      }
+    }
+
+    recordAudioChange({
+      type: "insert-segment",
+      sceneId: existing.id,
+      sceneIndex: existing.index,
+      sceneTitle: existing.title,
+      segmentIndex: insertIdx,
+      segmentLabel:
+        entry.segment.customLabel ||
+        entry.segment.verseRef ||
+        entry.segment.visualPhase ||
+        `Bölüm ${insertIdx + 1}`,
+      newText: entry.segment.text,
+    });
+    persistCurrentStudioSettings(true);
+    await reconcileServerAudioFiles(renames);
+    if (shouldSyncRestoredSegment) {
+      await syncAssetSegmentsToServer(entry.sceneId, insertIdx);
+    }
+  }, [
+    stopAudioPreview,
+    ensureAudioContext,
+    persistCurrentStudioSettings,
+    recordAudioChange,
+    reconcileServerAudioFiles,
+    syncAssetSegmentsToServer,
+  ]);
+
+  const refreshMediaInventoryForSegment = useCallback(
+    async (sceneId: string, segmentIndex: number) => {
+      const target = scenesRef.current.find((s) => s.id === sceneId);
+      if (!target) return;
+
+      await refreshApiStatus(true);
+
+      const serverFiles = serverAudioFilesRef.current;
+      const hasServerSlotAudio = serverFiles.some((name) => {
+        const slot = parseAudioSlotFromFilename(name);
+        return (
+          slot !== null &&
+          slot.sceneIndex === target.index &&
+          slot.segmentIndexZeroBased === segmentIndex
+        );
+      });
+
+      const currentAsset = audioAssetsRef.current[sceneId];
+      const currentSpanHasAudio = Boolean(
+        currentAsset?.segmentSpans?.[segmentIndex]?.segmentSource
+      );
+
+      if (hasServerSlotAudio && !currentSpanHasAudio) {
+        const nextMap = { ...audioAssetsRef.current };
+        delete nextMap[sceneId];
+        audioAssetsRef.current = nextMap;
+        setAudioAssetsState(nextMap);
+        if (lastGeneratedMetaRef.current[sceneId]?.signature) {
+          delete assetsBySignatureRef.current[
+            lastGeneratedMetaRef.current[sceneId].signature
+          ];
+        }
+        await ensureSceneAudioLoaded(sceneId);
+      }
+    },
+    [refreshApiStatus, ensureSceneAudioLoaded]
   );
 
   const deleteSceneAudio = useCallback(
@@ -9705,16 +10671,326 @@ export function useVideoStudio() {
       const updatedScene = nextScenes.find((s) => s.id === sceneId);
       if (!updatedScene) return;
 
-      if (
-        speedChanged &&
-        !patch.skipAutoRevoice &&
-        !draftVoiceModeRef.current &&
-        activeVoiceRef.current &&
-        activeTtsModelRef.current
-      ) {
+      if (speedChanged && !patch.skipAutoRevoice) {
         stopAudioPreview();
-        await revoiceSingleSegment(sceneId, segmentIndex, { bypassCache: false });
-        return;
+        const nextSpeed = normalizeTtsSpeed(
+          nextSegSpeedOverride ?? updatedScene.speedOverride ?? ttsSpeedRef.current
+        );
+        if (!audioAssetsRef.current[sceneId] && !draftVoiceModeRef.current) {
+          await ensureSceneAudioLoaded(sceneId);
+        }
+        const existingAsset = audioAssetsRef.current[sceneId];
+        const existingSegAudio = existingAsset?.segmentAudios?.[segmentIndex];
+        const existingSpan = existingAsset?.segmentSpans?.[segmentIndex];
+        const hasAudioToStretch = Boolean(
+          existingAsset &&
+            ((existingSegAudio &&
+              !existingSegAudio.isPlaceholder &&
+              existingSegAudio.wavBytes.byteLength > 44) ||
+              (existingAsset.rawWav.byteLength > 44 && existingSpan))
+        );
+
+        if (existingAsset && hasAudioToStretch) {
+          try {
+            const ctx = ensureAudioContext();
+            const oldTotalRawDur = Math.max(
+              0.01,
+              existingAsset.rawDurationSec || existingAsset.audioBuffer.duration
+            );
+            const oldStartSec = existingSpan
+              ? typeof existingSpan.startSec === "number"
+                ? existingSpan.startSec
+                : existingSpan.startProgress * oldTotalRawDur
+              : 0;
+            const oldEndSec = existingSpan
+              ? typeof existingSpan.endSec === "number"
+                ? existingSpan.endSec
+                : existingSpan.endProgress * oldTotalRawDur
+              : oldTotalRawDur;
+
+            let baseWav =
+              existingSegAudio?.baseWavBytes &&
+              existingSegAudio.baseWavBytes.byteLength > 44
+                ? existingSegAudio.baseWavBytes
+                : existingSegAudio?.wavBytes &&
+                    existingSegAudio.wavBytes.byteLength > 44
+                  ? existingSegAudio.wavBytes
+                  : sliceWavBySeconds(
+                      existingAsset.rawWav,
+                      oldStartSec,
+                      oldEndSec
+                    );
+            if (!baseWav || baseWav.byteLength <= 44) {
+              baseWav = existingAsset.rawWav;
+            }
+            const baseSpeed = normalizeTtsSpeed(
+              existingSegAudio?.baseSpeedUsed ??
+                existingSegAudio?.speedUsed ??
+                existingSpan?.speedUsed ??
+                existingAsset.speedUsed ??
+                DEFAULT_TTS_SPEED
+            );
+            const stretchFactor = nextSpeed / Math.max(0.5, baseSpeed);
+            const stretchedWav =
+              Math.abs(stretchFactor - 1) < 0.004
+                ? baseWav.slice()
+                : timeStretchPcm16MonoWav(baseWav, stretchFactor);
+
+            const segCleanText =
+              parseNarrationWithBullets(currentSeg.text || "").spokenText ||
+              currentSeg.text ||
+              "";
+            const segIsArabic = isPureArabicText(segCleanText);
+            const segPauseAfter =
+              typeof currentSeg.pauseAfterSec === "number"
+                ? currentSeg.pauseAfterSec
+                : segIsArabic
+                  ? 0.45
+                  : 0.65;
+
+            const spliced = replaceSegmentInMergedWav({
+              existingMergedWav: existingAsset.rawWav,
+              oldStartSec,
+              oldEndSec,
+              newSegInput: {
+                wavBytes: stretchedWav,
+                gainMultiplier: existingSegAudio?.gainMultiplier ?? 1,
+                pauseBeforeSec: currentSeg.pauseBeforeSec,
+                pauseAfterSec: segPauseAfter,
+                compactInternalPauses: currentSeg.compactInternalPauses,
+              },
+            });
+
+            const mergedBuffer = await ctx.decodeAudioData(
+              spliced.mergedWav.slice().buffer
+            );
+            const deltaSec = spliced.deltaSec;
+            const newTotalSec = Math.max(0.01, spliced.totalSec);
+            const oldSegSpanDur = Math.max(0.01, oldEndSec - oldStartSec);
+            const newSegSpanDur = Math.max(
+              0.01,
+              spliced.newSpeechEndSec - spliced.newSpeechStartSec
+            );
+
+            const alignmentWords: TimedWordSpan[] = [];
+            const nextSpans: SceneSegmentSpan[] | undefined =
+              existingAsset.segmentSpans?.map((sp, idx) => {
+                if (idx < segmentIndex) {
+                  const sSec =
+                    typeof sp.startSec === "number"
+                      ? sp.startSec
+                      : sp.startProgress * oldTotalRawDur;
+                  const eSec =
+                    typeof sp.endSec === "number"
+                      ? sp.endSec
+                      : sp.endProgress * oldTotalRawDur;
+                  if (sp.wordTimings) alignmentWords.push(...sp.wordTimings);
+                  return {
+                    ...sp,
+                    startSec: sSec,
+                    endSec: eSec,
+                    startProgress: Math.min(1, Math.max(0, sSec / newTotalSec)),
+                    endProgress: Math.min(1, Math.max(0, eSec / newTotalSec)),
+                  };
+                }
+                if (idx === segmentIndex) {
+                  const scaledWords = sp.wordTimings?.map((wt) => {
+                    const relStart = Math.max(
+                      0,
+                      Math.min(1, (wt.startSec - oldStartSec) / oldSegSpanDur)
+                    );
+                    const relEnd = Math.max(
+                      relStart,
+                      Math.min(1, (wt.endSec - oldStartSec) / oldSegSpanDur)
+                    );
+                    return {
+                      ...wt,
+                      startSec:
+                        spliced.newSpeechStartSec + relStart * newSegSpanDur,
+                      endSec:
+                        spliced.newSpeechStartSec + relEnd * newSegSpanDur,
+                    };
+                  });
+                  if (scaledWords) alignmentWords.push(...scaledWords);
+                  return {
+                    ...sp,
+                    startSec: spliced.newSpeechStartSec,
+                    endSec: spliced.newSpeechEndSec,
+                    startProgress: Math.min(
+                      1,
+                      Math.max(0, spliced.newSpeechStartSec / newTotalSec)
+                    ),
+                    endProgress: Math.min(
+                      1,
+                      Math.max(0, spliced.newSpeechEndSec / newTotalSec)
+                    ),
+                    wordTimings: scaledWords,
+                    speedUsed: nextSpeed,
+                  };
+                }
+                const prevStartSec =
+                  typeof sp.startSec === "number"
+                    ? sp.startSec
+                    : sp.startProgress * oldTotalRawDur;
+                const prevEndSec =
+                  typeof sp.endSec === "number"
+                    ? sp.endSec
+                    : sp.endProgress * oldTotalRawDur;
+                const shiftedStartSec = Math.max(0, prevStartSec + deltaSec);
+                const shiftedEndSec = Math.max(
+                  shiftedStartSec + 0.01,
+                  prevEndSec + deltaSec
+                );
+                const shiftedWords = sp.wordTimings?.map((wt) => ({
+                  ...wt,
+                  startSec: Math.max(0, wt.startSec + deltaSec),
+                  endSec: Math.max(0, wt.endSec + deltaSec),
+                }));
+                if (shiftedWords) alignmentWords.push(...shiftedWords);
+                return {
+                  ...sp,
+                  startSec: shiftedStartSec,
+                  endSec: shiftedEndSec,
+                  startProgress: Math.min(
+                    1,
+                    Math.max(0, shiftedStartSec / newTotalSec)
+                  ),
+                  endProgress: Math.min(
+                    1,
+                    Math.max(0, shiftedEndSec / newTotalSec)
+                  ),
+                  wordTimings: shiftedWords,
+                };
+              });
+
+            const segDescriptiveFilename = buildDescriptiveAudioFilename(
+              updatedScene.index,
+              segmentIndex,
+              segCleanText
+            );
+            const nextSegmentAudios: SceneSegmentAudioData[] =
+              existingAsset.segmentAudios &&
+              existingAsset.segmentAudios.length === updatedScene.segments!.length
+                ? existingAsset.segmentAudios.map((sa, idx) =>
+                    idx === segmentIndex
+                      ? {
+                          ...sa,
+                          filename: sa.filename || segDescriptiveFilename,
+                          wavBytes: stretchedWav,
+                          mp3Bytes: undefined,
+                          baseWavBytes: baseWav,
+                          baseSpeedUsed: baseSpeed,
+                          speedUsed: nextSpeed,
+                        }
+                      : sa
+                  )
+                : updatedScene.segments!.map((sDef, idx) =>
+                    idx === segmentIndex
+                      ? {
+                          filename: segDescriptiveFilename,
+                          wavBytes: stretchedWav,
+                          source: existingSpan?.segmentSource ?? "cache-server",
+                          gainMultiplier: existingSegAudio?.gainMultiplier ?? 1,
+                          words: existingSegAudio?.words,
+                          modelUsed: existingSegAudio?.modelUsed,
+                          voiceId: existingSegAudio?.voiceId,
+                          baseWavBytes: baseWav,
+                          baseSpeedUsed: baseSpeed,
+                          speedUsed: nextSpeed,
+                        }
+                      : {
+                          filename: getSegmentAudioFilename(
+                            updatedScene.index,
+                            idx
+                          ),
+                          wavBytes: new Uint8Array(0),
+                          source:
+                            existingAsset.segmentSpans?.[idx]?.segmentSource ??
+                            "cache-idb",
+                          speedUsed:
+                            sDef.speedOverride ??
+                            updatedScene.speedOverride ??
+                            ttsSpeedRef.current,
+                          ...(!existingAsset.segmentSpans?.[idx]?.segmentSource
+                            ? { isPlaceholder: true }
+                            : {}),
+                        }
+                  );
+
+            const completedAt = Date.now();
+            const nextAsset: SceneAudioAsset = {
+              ...existingAsset,
+              rawWav: spliced.mergedWav,
+              audioBuffer: mergedBuffer,
+              rawDurationSec: mergedBuffer.duration,
+              durationSec:
+                mergedBuffer.duration / (existingAsset.playbackRate || 1),
+              voicedAt: completedAt,
+              speedUsed: nextSpeed,
+              segmentSpans: nextSpans,
+              segmentAudios: nextSegmentAudios,
+              alignmentWords:
+                alignmentWords.length > 0 ? alignmentWords : undefined,
+            };
+
+            const nextMap = {
+              ...audioAssetsRef.current,
+              [sceneId]: nextAsset,
+            };
+            audioAssetsRef.current = nextMap;
+            setAudioAssetsState(nextMap);
+
+            const activeV = activeVoiceRef.current || DEFAULT_VOICE_ID;
+            const activeM = activeTtsModelRef.current || DEFAULT_TTS_MODEL;
+            const sig = buildAudioSignature(updatedScene, activeV, activeM);
+            assetsBySignatureRef.current[sig] = nextAsset;
+            const allSpansHaveSource =
+              nextAsset.segmentSpans?.every((sp) =>
+                Boolean(sp.segmentSource)
+              ) ?? false;
+            if (allSpansHaveSource) {
+              lastGeneratedMetaRef.current[sceneId] = {
+                signature: sig,
+                voiceId: nextAsset.voiceUsed,
+                modelUsed: nextAsset.modelUsed,
+                speedUsed: nextAsset.speedUsed,
+              };
+              pendingRowRevoiceScenesRef.current.delete(sceneId);
+            }
+            persistCurrentStudioSettings(true);
+
+            recordAudioChange({
+              type: "settings-change",
+              sceneId: updatedScene.id,
+              sceneIndex: updatedScene.index,
+              sceneTitle: updatedScene.title,
+              segmentIndex,
+              segmentLabel:
+                currentSeg.verseRef ||
+                currentSeg.visualPhase ||
+                `Bölüm ${segmentIndex + 1}`,
+              oldDurationSec: oldSegSpanDur,
+              newDurationSec: newSegSpanDur,
+              deltaSec: newSegSpanDur - oldSegSpanDur,
+            });
+
+            await syncAssetSegmentsToServer(sceneId, segmentIndex);
+            return;
+          } catch {
+            // Fall through to revoice/settings change if stretching failed
+          }
+        }
+
+        if (
+          !draftVoiceModeRef.current &&
+          activeVoiceRef.current &&
+          activeTtsModelRef.current
+        ) {
+          await revoiceSingleSegment(sceneId, segmentIndex, {
+            bypassCache: false,
+          });
+          return;
+        }
       }
 
       recordAudioChange({
@@ -9734,6 +11010,10 @@ export function useVideoStudio() {
       normalizeVoiceIdOverride,
       persistCurrentStudioSettings,
       stopAudioPreview,
+      ensureSceneAudioLoaded,
+      ensureAudioContext,
+      buildAudioSignature,
+      syncAssetSegmentsToServer,
       revoiceSingleSegment,
       recordAudioChange,
     ]
@@ -9926,7 +11206,7 @@ export function useVideoStudio() {
 
   const updateSegmentSpeed = useCallback(
     (sceneId: string, segmentIndex: number, speed?: number) => {
-      void applySegmentSettings(sceneId, segmentIndex, {
+      return applySegmentSettings(sceneId, segmentIndex, {
         speedOverride: speed ?? null,
         hasSpeedChange: true,
       });
@@ -10795,6 +12075,7 @@ export function useVideoStudio() {
     async (params: {
       recordedBlob: Blob;
       mp4BaseFilename: string;
+      serverSaveFilename?: string;
       fallbackExt: string;
       masterAudioWav?: Uint8Array | null;
       durationSec?: number;
@@ -10802,6 +12083,7 @@ export function useVideoStudio() {
       const {
         recordedBlob,
         mp4BaseFilename,
+        serverSaveFilename,
         fallbackExt,
         masterAudioWav,
         durationSec,
@@ -11024,6 +12306,39 @@ export function useVideoStudio() {
           throw new Error("Dönüştürülen MP4 dosyası boş görünüyor.");
         }
 
+        if (serverSaveFilename) {
+          try {
+            const saveRes = await fetch(
+              `/api/video/mp4/save/${encodeURIComponent(jobId)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ filename: serverSaveFilename }),
+                signal: abortController.signal,
+              }
+            );
+            if (saveRes.ok) {
+              const saveData = (await saveRes.json().catch(() => null)) as {
+                ok?: boolean;
+                files?: string[];
+              } | null;
+              if (saveData?.ok && Array.isArray(saveData.files)) {
+                serverVideoFilesRef.current = saveData.files;
+                setServerVideoFiles(saveData.files);
+              } else {
+                void refreshApiStatus();
+              }
+            }
+          } catch (saveErr) {
+            if (
+              saveErr instanceof DOMException &&
+              saveErr.name === "AbortError"
+            ) {
+              throw saveErr;
+            }
+          }
+        }
+
         setMp4ConvertStage("download");
         const mp4Parts: ArrayBuffer[] = [];
         for (let offset = 0; offset < totalMp4Bytes; offset += CHUNK_SIZE) {
@@ -11089,12 +12404,12 @@ export function useVideoStudio() {
         setActiveExportTarget(null);
       }
     },
-    []
+    [refreshApiStatus]
   );
 
   const exportVideoWebm = useCallback(
     (options?: { silent?: boolean; sceneId?: string; segmentIndex?: number }) => {
-      const silentMode = Boolean(options?.silent);
+      const silentMode = options?.silent ?? draftVoiceModeRef.current;
       const targetSceneId = options?.sceneId;
       const targetSegmentIndex =
         typeof options?.segmentIndex === "number" ? options.segmentIndex : undefined;
@@ -11110,7 +12425,6 @@ export function useVideoStudio() {
         : { kind: "full", silent: silentMode };
 
       unlockAudioContext();
-      if (!silentMode && draftVoiceModeRef.current) return;
       const canvas = canvasRef.current;
       if (!canvas || isExportingRef.current || isConvertingMp4Ref.current) return;
 
@@ -11188,6 +12502,7 @@ export function useVideoStudio() {
           let baseFilename = silentMode
             ? "allah-bu-ornekle-ne-demek-istedi-9x16-sessiz"
             : "allah-bu-ornekle-ne-demek-istedi-9x16";
+          let serverSaveFilename = `${baseFilename}.mp4`;
 
           if (targetSceneId) {
             const targetEntry = liveEntries.find(
@@ -11196,7 +12511,6 @@ export function useVideoStudio() {
             if (!targetEntry) {
               throw new Error("Dışa aktarılacak sahne bulunamadı.");
             }
-            const padScene = String(targetEntry.scene.index).padStart(2, "0");
             if (typeof targetSegmentIndex === "number") {
               const spans =
                 getSceneSegmentTimings(
@@ -11225,19 +12539,33 @@ export function useVideoStudio() {
                 liveTotal,
                 Math.max(rangeStartSec + 0.25, segEnd)
               );
-              const padSeg = String(targetSegmentIndex + 1).padStart(2, "0");
-              baseFilename = `sahne-${padScene}-bolum-${padSeg}-9x16${
-                silentMode ? "-sessiz" : ""
-              }`;
+              const rawSegText =
+                targetEntry.scene.segments?.[targetSegmentIndex]?.text ||
+                targetEntry.scene.segments?.[targetSegmentIndex]?.customLabel ||
+                targetEntry.scene.segments?.[targetSegmentIndex]?.verseRef ||
+                targetEntry.scene.segments?.[targetSegmentIndex]?.visualPhase ||
+                targetEntry.scene.narration ||
+                "";
+              const cleanLabel =
+                parseNarrationWithBullets(rawSegText).spokenText || rawSegText;
+              serverSaveFilename = buildDescriptiveVideoFilename(
+                targetEntry.scene.index,
+                targetSegmentIndex,
+                cleanLabel,
+                silentMode
+              );
+              baseFilename = serverSaveFilename.replace(/\.mp4$/i, "");
             } else {
               rangeStartSec = Math.max(0, targetEntry.startSec);
               rangeEndSec = Math.min(
                 liveTotal,
                 Math.max(rangeStartSec + 0.25, targetEntry.endSec)
               );
-              baseFilename = `sahne-${padScene}-video-9x16${
-                silentMode ? "-sessiz" : ""
-              }`;
+              serverSaveFilename = buildSceneVideoFilename(
+                targetEntry.scene.index,
+                silentMode
+              );
+              baseFilename = serverSaveFilename.replace(/\.mp4$/i, "");
             }
           }
 
@@ -11357,6 +12685,7 @@ export function useVideoStudio() {
               void convertRecordedBlobToMp4Chunked({
                 recordedBlob: blob,
                 mp4BaseFilename: baseFilename,
+                serverSaveFilename,
                 fallbackExt: picked.ext,
                 masterAudioWav: preRenderedMasterWav,
                 durationSec: clipDuration,
@@ -11699,12 +13028,15 @@ export function useVideoStudio() {
     savedTimingState,
     audioAssets,
     serverAudioFiles,
+    serverAudioVoiceByFile,
+    serverVideoFiles,
     voicedCount,
     allVoiced,
     voicingStatus,
     apiKeyStatus,
     sceneVoiceDiagnostics,
     refreshApiStatus,
+    refreshMediaInventoryForSegment,
     isExportingWebm,
     isExportingSilent,
     activeExportTarget,
@@ -11753,6 +13085,8 @@ export function useVideoStudio() {
     updateSegmentNarration,
     insertSegmentAfter,
     deleteSegment,
+    undoDeleteSegment,
+    deletedSegmentsCount,
     deleteSceneAudio,
     deleteSegmentAudio,
     moveSceneOrder,

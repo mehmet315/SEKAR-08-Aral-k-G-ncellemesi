@@ -143,6 +143,77 @@ function isValidRepoAudioFilename(filename: string): boolean {
   return parseRepoAudioSlotKey(filename) !== null;
 }
 
+const SEGMENT_VIDEO_FILENAME_PATTERN =
+  /^Sahne\s+(\d{1,})\s*[·-]\s*Bölüm\s+(\d{1,})(?:\s+-\s+([^\x00-\x1f\x7f/\\<>:"|?*]{1,120}))?(?:\s+\(Sessiz\))?\.mp4$/i;
+const LEGACY_SEGMENT_VIDEO_FILENAME_PATTERN =
+  /^sahne-(\d+)-bolum-(\d+)-9x16(-sessiz)?\.mp4$/i;
+const SCENE_VIDEO_FILENAME_PATTERN =
+  /^(?:Sahne\s+(\d{1,})\s*-\s*Video\s+9x16(?:\s+\(Sessiz\))?|sahne-(\d+)-video-9x16(?:-sessiz)?)\.mp4$/i;
+
+function parseRepoVideoSlotKey(filename: string): string | null {
+  if (!filename) return null;
+  const isSilent = /(?:\(Sessiz\)|-sessiz)\.mp4$/i.test(filename);
+  const silentTag = isSilent ? ":silent" : "";
+  const segMatch =
+    SEGMENT_VIDEO_FILENAME_PATTERN.exec(filename) ||
+    LEGACY_SEGMENT_VIDEO_FILENAME_PATTERN.exec(filename);
+  if (segMatch) {
+    const s = Number(segMatch[1]);
+    const b = Number(segMatch[2]);
+    if (Number.isInteger(s) && s >= 1 && Number.isInteger(b) && b >= 1) {
+      return `seg-${s}-${b}${silentTag}`;
+    }
+    return null;
+  }
+  const sceneMatch = SCENE_VIDEO_FILENAME_PATTERN.exec(filename);
+  if (sceneMatch) {
+    const s = Number(sceneMatch[1] || sceneMatch[2]);
+    if (Number.isInteger(s) && s >= 1) {
+      return `scene-${s}${silentTag}`;
+    }
+    return null;
+  }
+  if (/^allah-bu-ornekle-ne-demek-istedi-9x16(?:-sessiz)?\.mp4$/i.test(filename)) {
+    return `full${silentTag}`;
+  }
+  return null;
+}
+
+function isValidRepoVideoFilename(filename: string): boolean {
+  if (
+    !filename ||
+    filename.length > 180 ||
+    filename.includes("..") ||
+    filename.includes("/") ||
+    filename.includes("\\") ||
+    /[<>:"|?*\x00-\x1f\x7f]/.test(filename) ||
+    /[. ]\.mp4$/i.test(filename) ||
+    !filename.toLowerCase().endsWith(".mp4")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function listLocalPublicVideoFilenames(publicVideosDir: string): string[] {
+  if (!fs.existsSync(publicVideosDir)) return [];
+  const entries = fs.readdirSync(publicVideosDir, { withFileTypes: true });
+  const results: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !isValidRepoVideoFilename(entry.name)) continue;
+    const resolved = path.resolve(publicVideosDir, entry.name);
+    if (!resolved.startsWith(publicVideosDir + path.sep)) continue;
+    try {
+      const stat = fs.lstatSync(resolved);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size < 1024) continue;
+      results.push(entry.name);
+    } catch {
+      // Skip unreadable file
+    }
+  }
+  return results.sort((a, b) => a.localeCompare(b));
+}
+
 const GIT_SHA_PATTERN = /^[a-f0-9]{40}$/;
 const MAX_MP3_BYTES_PER_FILE = 10 * 1024 * 1024;
 const MAX_SOURCE_FILE_BYTES = 2 * 1024 * 1024;
@@ -220,6 +291,7 @@ const EXCLUDED_DIRS = new Set([
 const EXCLUDED_ROOT_FILES = new Set([
   ".env",
   ".studio-settings.json",
+  ".audio-meta.json",
 ]);
 
 const ALLOWED_ROOT_FILES = new Set([
@@ -2227,12 +2299,99 @@ async function startServer() {
     }
   );
 
+  const audioMetaPath = path.resolve(publicAudioDir, ".audio-meta.json");
+  type AudioMetaEntry = { voiceId?: string; speed?: number; updatedAt?: number };
+  const readAudioMetaMap = (): Record<string, AudioMetaEntry> => {
+    try {
+      if (!fs.existsSync(audioMetaPath)) return {};
+      const raw = fs.readFileSync(audioMetaPath, "utf-8");
+      const parsed = JSON.parse(raw) as { files?: Record<string, AudioMetaEntry> } | null;
+      if (parsed && parsed.files && typeof parsed.files === "object") {
+        return parsed.files;
+      }
+    } catch {
+      // Ignore corrupt audio metadata
+    }
+    return {};
+  };
+  const writeAudioMetaMap = (filesMap: Record<string, AudioMetaEntry>) => {
+    try {
+      writeFileAtomic(
+        audioMetaPath,
+        JSON.stringify({ version: 1, files: filesMap }, null, 2) + "\n"
+      );
+    } catch {
+      // Non-fatal metadata persistence failure
+    }
+  };
+
   app.get("/api/audio/status", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const files = listLocalPublicAudioFilenames(publicAudioDir).filter((name) =>
       isValidRepoAudioFilename(name)
     );
-    res.json({ ok: true, files });
+    const storedMeta = readAudioMetaMap();
+    const projectSceneVoiceByIndex = new Map<number, string>();
+    try {
+      if (fs.existsSync(publicProjectStatePath)) {
+        const psRaw = fs.readFileSync(publicProjectStatePath, "utf-8");
+        const ps = JSON.parse(psRaw) as {
+          scenes?: Record<string, { lastGeneratedVoiceId?: unknown }>;
+        } | null;
+        if (ps && ps.scenes && typeof ps.scenes === "object") {
+          for (const [sid, patch] of Object.entries(ps.scenes)) {
+            const m = /^scene-(\d+)$/i.exec(sid);
+            const v =
+              typeof patch?.lastGeneratedVoiceId === "string"
+                ? patch.lastGeneratedVoiceId.trim()
+                : "";
+            if (
+              m &&
+              v &&
+              v !== "public/audio" &&
+              v !== "env" &&
+              VOICE_ID_PATTERN.test(v)
+            ) {
+              projectSceneVoiceByIndex.set(Number(m[1]), v);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore project-state fallback read error
+    }
+
+    const voiceByFile: Record<string, string> = {};
+    const speedByFile: Record<string, number> = {};
+    for (const file of files) {
+      const storedSpeed = storedMeta[file]?.speed;
+      if (
+        typeof storedSpeed === "number" &&
+        Number.isFinite(storedSpeed) &&
+        storedSpeed >= 0.5 &&
+        storedSpeed <= 2.0
+      ) {
+        speedByFile[file] = Math.round(storedSpeed * 100) / 100;
+      }
+      const explicitVoice = storedMeta[file]?.voiceId?.trim();
+      if (
+        explicitVoice &&
+        explicitVoice !== "public/audio" &&
+        explicitVoice !== "env"
+      ) {
+        voiceByFile[file] = explicitVoice;
+        continue;
+      }
+      const slotKey = parseRepoAudioSlotKey(file);
+      if (slotKey) {
+        const sceneIdx = Number(slotKey.split("-")[0]);
+        const fallbackVoice = projectSceneVoiceByIndex.get(sceneIdx);
+        if (fallbackVoice) {
+          voiceByFile[file] = fallbackVoice;
+        }
+      }
+    }
+    res.json({ ok: true, files, voiceByFile, speedByFile });
   });
 
   app.post(
@@ -2244,6 +2403,8 @@ async function startServer() {
         const body = req.body as {
           filename?: unknown;
           base64?: unknown;
+          voiceId?: unknown;
+          speed?: unknown;
         } | null;
 
         const filename =
@@ -2286,6 +2447,7 @@ async function startServer() {
         }
 
         const slotKey = parseRepoAudioSlotKey(filename);
+        const removedSlotNames: string[] = [];
         const cleanupOtherSlotFiles = (dirPath: string, trackDeleted: boolean) => {
           if (!slotKey || !fs.existsSync(dirPath)) return;
           const entries = fs.readdirSync(dirPath, { withFileTypes: true });
@@ -2296,6 +2458,7 @@ async function startServer() {
             const absOld = resolveAudioFilePathInDir(dirPath, entry.name);
             fs.unlinkSync(absOld);
             if (trackDeleted) {
+              removedSlotNames.push(entry.name);
               sessionDeletedRepoPaths.add(`public/audio/${entry.name}`);
             }
           }
@@ -2318,10 +2481,36 @@ async function startServer() {
           cleanupOtherSlotFiles(distAudioDir, false);
         }
 
+        const rawVoiceId =
+          typeof body?.voiceId === "string" ? body.voiceId.trim() : "";
+        const validVoiceId =
+          rawVoiceId &&
+          rawVoiceId !== "public/audio" &&
+          rawVoiceId !== "env" &&
+          VOICE_ID_PATTERN.test(rawVoiceId)
+            ? rawVoiceId
+            : undefined;
+        const speedVal =
+          typeof body?.speed === "number" && Number.isFinite(body.speed)
+            ? normalizeTtsSpeed(body.speed)
+            : undefined;
+        const metaMap = readAudioMetaMap();
+        for (const oldName of removedSlotNames) {
+          delete metaMap[oldName];
+        }
+        metaMap[filename] = {
+          ...(metaMap[filename] || {}),
+          ...(validVoiceId ? { voiceId: validVoiceId } : {}),
+          ...(typeof speedVal === "number" ? { speed: speedVal } : {}),
+          updatedAt: Date.now(),
+        };
+        writeAudioMetaMap(metaMap);
+
         res.json({
           ok: true,
           filename,
           bytes: mp3Buf.byteLength,
+          voiceId: metaMap[filename]?.voiceId ?? null,
         });
       } catch (err: unknown) {
         const status =
@@ -2488,6 +2677,22 @@ async function startServer() {
         sessionDeletedRepoPaths.delete(`public/audio/${kept}`);
       }
 
+      if (validRenames.length > 0 || removedPublic.length > 0) {
+        const metaMap = readAudioMetaMap();
+        const stagedMeta: Record<string, AudioMetaEntry> = {};
+        for (const pair of validRenames) {
+          if (metaMap[pair.from]) {
+            stagedMeta[pair.to] = metaMap[pair.from];
+            delete metaMap[pair.from];
+          }
+        }
+        Object.assign(metaMap, stagedMeta);
+        for (const removedName of removedPublic) {
+          delete metaMap[removedName];
+        }
+        writeAudioMetaMap(metaMap);
+      }
+
       res.json({
         ok: true,
         removedFiles: removedPublic.sort((a, b) => a.localeCompare(b)),
@@ -2567,6 +2772,14 @@ async function startServer() {
       const deletedFiles = deleteMatchingInDir(publicAudioDir, true);
       if (fs.existsSync(distAudioDir)) {
         deleteMatchingInDir(distAudioDir, false);
+      }
+
+      if (deletedFiles.length > 0) {
+        const metaMap = readAudioMetaMap();
+        for (const df of deletedFiles) {
+          delete metaMap[df];
+        }
+        writeAudioMetaMap(metaMap);
       }
 
       res.json({
@@ -3986,6 +4199,116 @@ async function startServer() {
       stream.pipe(res);
     } catch {
       res.status(500).json({ ok: false, error: "MP4 dosyası okunamadı." });
+    }
+  });
+
+  app.get("/api/videos/status", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const files = listLocalPublicVideoFilenames(publicVideosDir);
+    const details = files.map((name) => {
+      const resolved = path.resolve(publicVideosDir, name);
+      const st = fs.statSync(resolved);
+      return {
+        name,
+        url: `/videos/${encodeURIComponent(name)}`,
+        sizeBytes: st.size,
+        updatedAtMs: Math.round(st.mtimeMs),
+      };
+    });
+    res.json({ ok: true, files, details });
+  });
+
+  app.post("/api/video/mp4/save/:jobId", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const jobId = String(req.params.jobId || "").trim();
+      if (!MP4_JOB_ID_PATTERN.test(jobId)) {
+        res.status(400).json({ ok: false, error: "Geçersiz iş kimliği." });
+        return;
+      }
+      const job = mp4Jobs.get(jobId);
+      if (!job || job.status !== "ready" || !fs.existsSync(job.outputPath)) {
+        res.status(404).json({ ok: false, error: "MP4 çıktısı henüz hazır değil." });
+        return;
+      }
+
+      const body = (req.body || {}) as { filename?: unknown };
+      const rawFilename =
+        typeof body.filename === "string" ? body.filename.trim() : "";
+      if (!isValidRepoVideoFilename(rawFilename)) {
+        res.status(400).json({
+          ok: false,
+          error: `Geçersiz video dosya adı: ${rawFilename || "(boş)"}`,
+        });
+        return;
+      }
+
+      const targetPublicPath = path.resolve(publicVideosDir, rawFilename);
+      if (!targetPublicPath.startsWith(publicVideosDir + path.sep)) {
+        res.status(400).json({ ok: false, error: "Geçersiz video dosya yolu." });
+        return;
+      }
+      if (fs.existsSync(targetPublicPath)) {
+        const st = fs.lstatSync(targetPublicPath);
+        if (st.isSymbolicLink() || !st.isFile()) {
+          res.status(400).json({ ok: false, error: "Güvenli olmayan video dosyası." });
+          return;
+        }
+      }
+
+      const slotKey = parseRepoVideoSlotKey(rawFilename);
+      const cleanupSlotVideosInDir = (dirPath: string, trackDeleted: boolean) => {
+        if (!slotKey || !fs.existsSync(dirPath)) return;
+        const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isFile() || entry.name === rawFilename) continue;
+          if (!isValidRepoVideoFilename(entry.name)) continue;
+          if (parseRepoVideoSlotKey(entry.name) !== slotKey) continue;
+          const oldAbs = path.resolve(dirPath, entry.name);
+          if (!oldAbs.startsWith(dirPath + path.sep)) continue;
+          const oldStat = fs.lstatSync(oldAbs);
+          if (oldStat.isSymbolicLink() || !oldStat.isFile()) continue;
+          fs.unlinkSync(oldAbs);
+          if (trackDeleted) {
+            sessionDeletedRepoPaths.add(`public/videos/${entry.name}`);
+          }
+        }
+      };
+
+      const tmpPublicPath = path.join(
+        publicVideosDir,
+        `.${rawFilename}.tmp-${process.pid}-${Date.now()}`
+      );
+      fs.copyFileSync(job.outputPath, tmpPublicPath);
+      fs.renameSync(tmpPublicPath, targetPublicPath);
+      cleanupSlotVideosInDir(publicVideosDir, true);
+      sessionDeletedRepoPaths.delete(`public/videos/${rawFilename}`);
+
+      if (fs.existsSync(distDir)) {
+        fs.mkdirSync(distVideosDir, { recursive: true });
+        const targetDistPath = path.resolve(distVideosDir, rawFilename);
+        if (targetDistPath.startsWith(distVideosDir + path.sep)) {
+          const tmpDistPath = path.join(
+            distVideosDir,
+            `.${rawFilename}.tmp-${process.pid}-${Date.now()}`
+          );
+          fs.copyFileSync(job.outputPath, tmpDistPath);
+          fs.renameSync(tmpDistPath, targetDistPath);
+          cleanupSlotVideosInDir(distVideosDir, false);
+        }
+      }
+
+      const files = listLocalPublicVideoFilenames(publicVideosDir);
+      res.json({
+        ok: true,
+        filename: rawFilename,
+        url: `/videos/${encodeURIComponent(rawFilename)}`,
+        files,
+      });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Video sunucuya kaydedilemedi.";
+      res.status(500).json({ ok: false, error: message });
     }
   });
 
