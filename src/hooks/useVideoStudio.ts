@@ -118,6 +118,59 @@ export interface SceneSegmentSpan {
   speedUsed?: number;
 }
 
+export interface SelectedSegmentAnchor {
+  sceneId: string;
+  segmentIndex: number;
+  startSec: number;
+}
+
+export function resolveActiveSegmentFlatIndex<
+  T extends {
+    sceneId: string;
+    segmentIndex: number;
+    startSec: number;
+    endSec?: number;
+  },
+>(
+  flat: T[],
+  currentTime: number,
+  anchor: SelectedSegmentAnchor | null,
+  isPlaying: boolean
+): number {
+  if (flat.length === 0) return 0;
+
+  if (anchor) {
+    const anchorIdx = flat.findIndex(
+      (item) =>
+        item.sceneId === anchor.sceneId &&
+        item.segmentIndex === anchor.segmentIndex
+    );
+    if (anchorIdx >= 0) {
+      const anchored = flat[anchorIdx];
+      const tol = isPlaying ? 0.04 : 0.12;
+      if (Math.abs(currentTime - anchored.startSec) <= tol) {
+        return anchorIdx;
+      }
+      if (
+        typeof anchored.endSec === "number" &&
+        anchored.endSec > anchored.startSec + 0.02 &&
+        currentTime >= anchored.startSec - 0.03 &&
+        currentTime < anchored.endSec - 0.01
+      ) {
+        return anchorIdx;
+      }
+    }
+  }
+
+  let activeIdx = 0;
+  for (let i = 0; i < flat.length; i++) {
+    if (currentTime >= flat[i].startSec - 0.03) {
+      activeIdx = i;
+    }
+  }
+  return activeIdx;
+}
+
 export type SceneVoiceSource =
   | "idle"
   | "voicing"
@@ -1592,6 +1645,16 @@ export function useVideoStudio() {
   const playStartOffsetRef = useRef<number>(0);
   const isPlayingRef = useRef<boolean>(false);
   const currentTimeRef = useRef<number>(0);
+  const [selectedSegmentAnchor, setSelectedSegmentAnchorState] =
+    useState<SelectedSegmentAnchor | null>(null);
+  const selectedSegmentAnchorRef = useRef<SelectedSegmentAnchor | null>(null);
+  const setSelectedSegmentAnchor = useCallback(
+    (next: SelectedSegmentAnchor | null) => {
+      selectedSegmentAnchorRef.current = next;
+      setSelectedSegmentAnchorState(next);
+    },
+    []
+  );
   const exportRecorderRef = useRef<MediaRecorder | null>(null);
   const exportDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const exportSilentCleanupRef = useRef<(() => void) | null>(null);
@@ -3998,6 +4061,12 @@ export function useVideoStudio() {
         });
 
         const nextTime = entry.startSec + localProgress * entry.durationSec;
+        if (
+          selectedSegmentAnchorRef.current &&
+          Math.abs(nextTime - selectedSegmentAnchorRef.current.startSec) > 0.06
+        ) {
+          setSelectedSegmentAnchor(null);
+        }
         currentTimeRef.current = nextTime;
         setCurrentTime(nextTime);
 
@@ -4230,6 +4299,12 @@ export function useVideoStudio() {
             }
           });
 
+          if (
+            selectedSegmentAnchorRef.current &&
+            Math.abs(nextTime - selectedSegmentAnchorRef.current.startSec) > 0.06
+          ) {
+            setSelectedSegmentAnchor(null);
+          }
           setCurrentTime(nextTime);
           drawFrameAt(nextTime, activeVerse);
         } catch (err) {
@@ -4880,12 +4955,13 @@ export function useVideoStudio() {
     if (isExportingRef.current || isConvertingMp4Ref.current) return;
     unlockAudioContext("playback");
     if (isScrubbingRef.current) return;
+    setSelectedSegmentAnchor(null);
     isScrubbingRef.current = true;
     wasPlayingBeforeScrubRef.current = isPlayingRef.current;
     if (isPlayingRef.current) {
       pausePlayback();
     }
-  }, [unlockAudioContext, pausePlayback]);
+  }, [unlockAudioContext, pausePlayback, setSelectedSegmentAnchor]);
 
   const scrubTo = useCallback(
     (targetSec: number) => {
@@ -4895,6 +4971,7 @@ export function useVideoStudio() {
         0,
         Math.min(Number.isFinite(targetSec) ? targetSec : 0, liveTotal)
       );
+      setSelectedSegmentAnchor(null);
       currentTimeRef.current = clamped;
       lastSelfDrawnTimeRef.current = clamped;
       setCurrentTime(clamped);
@@ -4906,7 +4983,12 @@ export function useVideoStudio() {
         });
       }
     },
-    [getLiveTimeline, syncBackgroundVideoPlayback, drawFrameAt]
+    [
+      getLiveTimeline,
+      syncBackgroundVideoPlayback,
+      drawFrameAt,
+      setSelectedSegmentAnchor,
+    ]
   );
 
   const endScrub = useCallback(
@@ -4923,6 +5005,7 @@ export function useVideoStudio() {
           ? finalSec
           : currentTimeRef.current;
       const clamped = Math.max(0, Math.min(rawTarget, liveTotal));
+      setSelectedSegmentAnchor(null);
       currentTimeRef.current = clamped;
       lastSelfDrawnTimeRef.current = clamped;
       setCurrentTime(clamped);
@@ -4965,6 +5048,7 @@ export function useVideoStudio() {
       awaitAudioContextReady,
       startPlaybackFrom,
       syncBackgroundVideoPlayback,
+      setSelectedSegmentAnchor,
     ]
   );
 
@@ -4975,11 +5059,20 @@ export function useVideoStudio() {
         scrubTo(targetSec);
         return;
       }
-      const { liveTotal } = getLiveTimeline();
+      const { live, liveTotal } = getLiveTimeline();
       const clamped = Math.max(
         0,
         Math.min(Number.isFinite(targetSec) ? targetSec : 0, liveTotal)
       );
+      if (clamped <= 0.001 && live.length > 0) {
+        setSelectedSegmentAnchor({
+          sceneId: live[0].scene.id,
+          segmentIndex: 0,
+          startSec: 0,
+        });
+      } else {
+        setSelectedSegmentAnchor(null);
+      }
       currentTimeRef.current = clamped;
       lastSelfDrawnTimeRef.current = clamped;
       setCurrentTime(clamped);
@@ -4995,6 +5088,7 @@ export function useVideoStudio() {
       syncBackgroundVideoPlayback,
       drawFrameAt,
       startPlaybackFrom,
+      setSelectedSegmentAnchor,
     ]
   );
 
@@ -5007,6 +5101,11 @@ export function useVideoStudio() {
       const idx = live.findIndex((t) => t.scene.id === sceneId);
       if (idx < 0) return;
       const entry = live[idx];
+      setSelectedSegmentAnchor({
+        sceneId: entry.scene.id,
+        segmentIndex: 0,
+        startSec: entry.startSec,
+      });
       currentTimeRef.current = entry.startSec;
       lastSelfDrawnTimeRef.current = entry.startSec;
       setCurrentTime(entry.startSec);
@@ -5130,6 +5229,11 @@ export function useVideoStudio() {
       if (!target) return;
 
       const startSec = target.startSec;
+      setSelectedSegmentAnchor({
+        sceneId: target.scene.id,
+        segmentIndex: target.segmentIndex,
+        startSec,
+      });
       currentTimeRef.current = startSec;
       lastSelfDrawnTimeRef.current = startSec;
       setCurrentTime(startSec);
@@ -5174,6 +5278,11 @@ export function useVideoStudio() {
               item.scene.id === sceneId && item.segmentIndex === segmentIndex
           ) || target;
         const freshStart = freshTarget.startSec;
+        setSelectedSegmentAnchor({
+          sceneId: freshTarget.scene.id,
+          segmentIndex: freshTarget.segmentIndex,
+          startSec: freshStart,
+        });
         currentTimeRef.current = freshStart;
         lastSelfDrawnTimeRef.current = freshStart;
         setCurrentTime(freshStart);
@@ -5191,6 +5300,7 @@ export function useVideoStudio() {
       ensureAudioContext,
       awaitAudioContextReady,
       startPlaybackFrom,
+      setSelectedSegmentAnchor,
     ]
   );
 
@@ -5211,13 +5321,17 @@ export function useVideoStudio() {
       if (isExportingRef.current || isConvertingMp4Ref.current) return;
       const { flat } = getFlatSegmentTimeline();
       if (flat.length === 0) return;
-      const t = currentTimeRef.current;
-      let activeIdx = 0;
-      for (let i = 0; i < flat.length; i++) {
-        if (t >= flat[i].startSec - 0.03) {
-          activeIdx = i;
-        }
-      }
+      const activeIdx = resolveActiveSegmentFlatIndex(
+        flat.map((f) => ({
+          sceneId: f.scene.id,
+          segmentIndex: f.segmentIndex,
+          startSec: f.startSec,
+          endSec: f.endSec,
+        })),
+        currentTimeRef.current,
+        selectedSegmentAnchorRef.current,
+        isPlayingRef.current
+      );
       const targetIdx = Math.max(0, Math.min(flat.length - 1, activeIdx + delta));
       const target = flat[targetIdx];
       jumpToSegment(target.scene.id, target.segmentIndex, isPlayingRef.current);
@@ -9147,6 +9261,28 @@ export function useVideoStudio() {
           oldText: oldSeg.text,
           newText: text,
         });
+        const { flat: updatedFlat } = getFlatSegmentTimeline();
+        const editedFlatEntry = updatedFlat.find(
+          (item) =>
+            item.scene.id === sceneId && item.segmentIndex === segmentIndex
+        );
+        const curSceneHit = findSceneAtTimeLive(currentTimeRef.current);
+        if (
+          editedFlatEntry &&
+          (selectedSegmentAnchorRef.current?.sceneId === sceneId &&
+          selectedSegmentAnchorRef.current?.segmentIndex === segmentIndex ||
+            curSceneHit.entry.scene.id === sceneId)
+        ) {
+          setSelectedSegmentAnchor({
+            sceneId,
+            segmentIndex,
+            startSec: editedFlatEntry.startSec,
+          });
+          currentTimeRef.current = editedFlatEntry.startSec;
+          lastSelfDrawnTimeRef.current = editedFlatEntry.startSec;
+          setCurrentTime(editedFlatEntry.startSec);
+        }
+
         drawFrameAt(currentTimeRef.current);
         persistCurrentStudioSettings(true);
         void enqueueServerSyncTask(async () => {
@@ -9168,6 +9304,9 @@ export function useVideoStudio() {
       updateSceneNarration,
       buildAudioSignature,
       ensureAudioContext,
+      getFlatSegmentTimeline,
+      findSceneAtTimeLive,
+      setSelectedSegmentAnchor,
       drawFrameAt,
       persistCurrentStudioSettings,
       recordAudioChange,
@@ -13227,6 +13366,7 @@ export function useVideoStudio() {
     seekTo,
     jumpToScene,
     jumpToSegment,
+    selectedSegmentAnchor,
     goToAdjacentScene,
     goToAdjacentSegment,
     toggleAudioPreview,

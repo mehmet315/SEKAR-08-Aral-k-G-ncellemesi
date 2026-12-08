@@ -498,6 +498,7 @@ export interface SegmentControlCardProps {
   controlledConfirmVideoKey?: string | null;
   onControlledSetConfirmVideoKey?: (key: string | null) => void;
   onBeforeEditStart?: () => void;
+  onSegmentEdited?: () => void;
   onSegmentInserted?: (sceneId: string, insertedIndex: number) => void;
   onSegmentDeleted?: (
     sceneId: string,
@@ -548,6 +549,7 @@ export function SegmentControlCard({
   controlledConfirmVideoKey,
   onControlledSetConfirmVideoKey,
   onBeforeEditStart,
+  onSegmentEdited,
   onSegmentInserted,
   onSegmentDeleted,
 }: SegmentControlCardProps) {
@@ -746,6 +748,7 @@ export function SegmentControlCard({
 
   const handleSaveTranscript = async () => {
     if (!row.hasSegmentsArray && !activeDraftText.trim()) return;
+    const textChanged = activeDraftText !== row.text;
     if (row.hasSegmentsArray) {
       updateSegmentNarration(row.scene.id, row.segmentIndex, activeDraftText);
     } else {
@@ -753,6 +756,9 @@ export function SegmentControlCard({
     }
 
     cancelEditingRow();
+    if (textChanged) {
+      onSegmentEdited?.();
+    }
 
     if (applyBrowserWorkspaceToServer) {
       setSavingTranscriptKey(row.rowKey);
@@ -787,6 +793,7 @@ export function SegmentControlCard({
           delete next[row.rowKey];
           return next;
         });
+        onSegmentEdited?.();
       }
     } finally {
       if (isMountedRef.current) {
@@ -816,6 +823,7 @@ export function SegmentControlCard({
     ).finally(() => {
       if (!isMountedRef.current) return;
       setApplyingSpeedRowKey((prev) => (prev === row.rowKey ? null : prev));
+      onSegmentEdited?.();
       if (Math.abs(normalized - rowBaseline) >= 0.005) {
         setSpeedTimingWarningRows((prev) => ({
           ...prev,
@@ -844,6 +852,7 @@ export function SegmentControlCard({
         setLocalEditingKey(nextRowKey);
         setLocalDraftText("");
       }
+      onSegmentEdited?.();
       onSegmentInserted?.(row.scene.id, insertedIdx);
     }
   };
@@ -852,6 +861,7 @@ export function SegmentControlCard({
     const remaining = Math.max(1, (row.scene.segments?.length ?? 1) - 1);
     cancelEditingRow();
     deleteSegment(row.scene.id, row.segmentIndex);
+    onSegmentEdited?.();
     onSegmentDeleted?.(row.scene.id, row.segmentIndex, remaining);
   };
 
@@ -1380,7 +1390,10 @@ export function SegmentControlCard({
               onClick={() => {
                 setIsUndoingDelete(true);
                 void Promise.resolve(undoDeleteSegment()).finally(() => {
-                  if (isMountedRef.current) setIsUndoingDelete(false);
+                  if (isMountedRef.current) {
+                    setIsUndoingDelete(false);
+                    onSegmentEdited?.();
+                  }
                 });
               }}
               title="Silinen son bölümü geri yükle"
