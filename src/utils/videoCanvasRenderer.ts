@@ -9619,6 +9619,16 @@ function drawNuzulToCircleMergedScene(
           )
         : 0;
 
+  const ekFocusCamIn =
+    hasAxisFocusEkSeg && p >= segAxisFocusEk.startProgress && p < s4AxisFocusEndP
+      ? easeInOutCubic(clamp01(pAxisFocusEk / 0.12))
+      : 0;
+  const ekFocusCamOut =
+    hasAxisFocusEkSeg && p >= segAxisFocusEk.startProgress && p < s4AxisFocusEndP
+      ? easeInOutCubic(clamp01((pAxisFocusEk - 0.88) / 0.12))
+      : 0;
+  const ekFocusCamW = ekFocusCamIn * (1 - ekFocusCamOut);
+
   const anyFocusW = clamp01(rimFocusW + axisFrameW);
 
   // --- 2938 & 3298 ÇEVRE YAYI + BAR ÇENTİK UÇUŞU ZAMANLAMALARI ---
@@ -10399,8 +10409,10 @@ function drawNuzulToCircleMergedScene(
   const withB09ArrowX = lerp(baseCamFocusXRaw, 505, b09CircArrowCamW);
   const withB12OverviewZoom = lerp(withB09ArrowZoom, 0.94, b12OverviewCamW);
   const withB12OverviewX = lerp(withB09ArrowX, cx, b12OverviewCamW);
-  const camZoom = lerp(withB12OverviewZoom, 1.22, b11RimPreviewW);
-  const camFocusX = lerp(withB12OverviewX, 460, b11RimPreviewW);
+  const withB11PreviewZoom = lerp(withB12OverviewZoom, 1.22, b11RimPreviewW);
+  const withB11PreviewX = lerp(withB12OverviewX, 460, b11RimPreviewW);
+  const camZoom = lerp(withB11PreviewZoom, 1.32, ekFocusCamW);
+  const camFocusX = lerp(withB11PreviewX, 398, ekFocusCamW);
 
   const worldToScreenX = (wx: number) => cx + (wx - camFocusX) * camZoom;
   const worldToScreenY = (wy: number) => circleCy + (wy - circleCy) * camZoom;
@@ -12041,6 +12053,12 @@ function drawNuzulToCircleMergedScene(
   let ek361State: {
     alpha: number;
     countVal: number;
+    sweep361T: number;
+    sweepAng: number;
+    arcTipScreenX: number;
+    arcTipScreenY: number;
+    fly361T: number;
+    eqPrefixReveal: number;
     sqReveal: number;
     sqPulse: number;
     p2938Glow: number;
@@ -12069,22 +12087,27 @@ function drawNuzulToCircleMergedScene(
     const rEkIkisi = findWordSequenceRatioInTimings(
       ekWords,
       [["her", "ikisini"], "ikisini", "hesaba", "saydığımızda", "saydigimizda"],
-      0.34,
+      0.30,
       6,
       false
     );
-    const rEk361 = findWordSequenceRatioInTimings(
+    const idx361First = findWordSequenceIdxInTimings(
       ekWords,
       ["361", ["üç", "yüz", "altmış", "bir"], ["uc", "yuz", "altmis", "bir"], "toplam"],
-      0.62,
-      12,
-      false
+      10
     );
+    const rEk361First = getWordRatioInTimings(ekWords, idx361First.startIdx, 0.56, false);
+    const idx361Second = findWordSequenceIdxInTimings(
+      ekWords,
+      ["361", ["üç", "yüz", "altmış", "bir"], ["uc", "yuz", "altmis", "bir"]],
+      idx361First.endIdx >= 0 ? idx361First.endIdx + 1 : 14
+    );
+    const rEk361Second = getWordRatioInTimings(ekWords, idx361Second.startIdx, 0.72, false);
     const rEk19Sq = findWordSequenceRatioInTimings(
       ekWords,
       [["ondokuzun", "karesidir"], ["on", "dokuzun", "karesidir"], "karesidir", "ondokuzun"],
       0.78,
-      16,
+      Math.max(15, idx361Second.endIdx),
       false
     );
     const rEkDevam = findWordSequenceRatioInTimings(
@@ -12104,38 +12127,66 @@ function drawNuzulToCircleMergedScene(
 
     const p2938Glow = speakPulse(pAxisFocusEk, Math.max(0, rEk2938 - 0.02), Math.min(0.45, rEk2938 + 0.16));
     const p3298Glow = speakPulse(pAxisFocusEk, Math.max(0.04, rEk3298 - 0.02), Math.min(0.55, rEk3298 + 0.16));
-    const sweepStartR = Math.max(0.24, rEkIkisi - 0.02);
-    const sweepEndR = Math.max(sweepStartR + 0.16, Math.min(0.82, rEk361 + 0.10));
+    const sweepStartR = Math.max(0.20, rEkIkisi - 0.04);
+    const sweepEndR = Math.max(sweepStartR + 0.18, Math.min(0.70, rEk361First + 0.06));
     const sweep361T = easeInOutCubic(
       clamp01((pAxisFocusEk - sweepStartR) / Math.max(0.06, sweepEndR - sweepStartR))
     );
     const countVal = Math.max(1, Math.min(361, Math.round(lerp(1, 361, sweep361T))));
-    const sqReveal = easeOutCubic(clamp01((pAxisFocusEk - (rEk19Sq - 0.02)) / 0.10));
-    const sqPulse = speakPulse(pAxisFocusEk, Math.max(0.65, rEk19Sq - 0.02), Math.min(0.96, rEk19Sq + 0.14));
+    const flyStartR = Math.max(sweepEndR + 0.015, rEk361Second - 0.03);
+    const flyEndR = Math.min(0.92, Math.max(flyStartR + 0.12, rEk19Sq + 0.03));
+    const fly361T = easeInOutCubic(
+      clamp01((pAxisFocusEk - flyStartR) / Math.max(0.06, flyEndR - flyStartR))
+    );
+    const eqPrefixReveal = easeOutCubic(
+      clamp01((pAxisFocusEk - Math.max(sweepEndR, flyStartR - 0.04)) / 0.07)
+    );
+    const sqReveal = easeOutCubic(clamp01((fly361T - 0.88) / 0.12));
+    const sqPulse = speakPulse(
+      pAxisFocusEk,
+      Math.max(0.68, flyEndR - 0.06),
+      Math.min(0.96, rEk19Sq + 0.14)
+    );
 
     if (ekAlpha > 0.01) {
+      const sweepAng = lerp(angle2938, angle3298, sweep361T);
+      const tipWorldX = cx + Math.cos(sweepAng) * (radius + 16);
+      const tipWorldY = circleCy + Math.sin(sweepAng) * (radius + 16);
+
       ek361State = {
         alpha: ekAlpha,
         countVal,
+        sweep361T,
+        sweepAng,
+        arcTipScreenX: worldToScreenX(tipWorldX),
+        arcTipScreenY: worldToScreenY(tipWorldY),
+        fly361T,
+        eqPrefixReveal,
         sqReveal,
         sqPulse,
         p2938Glow,
         p3298Glow,
       };
 
-      // Çevre yayı üzerinde 2938 -> 3118 -> 3298 dahil süpürme & uç nokta halkaları
-      const sweepAng = lerp(angle2938, angle3298, sweep361T);
+      // Çevre yayı üzerinde 2938 -> 3118 -> 3298 dahil süpürme & uç nokta parıltısı
       if (sweep361T > 0.01) {
         ctx.save();
-        ctx.globalAlpha = ekAlpha * 0.92;
+        ctx.globalAlpha = ekAlpha * 0.94;
         ctx.strokeStyle = "#FDE047";
         ctx.shadowColor = "rgba(253, 224, 71, 0.85)";
         ctx.shadowBlur = 18;
-        ctx.lineWidth = 5.2;
+        ctx.lineWidth = 5.4;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.arc(cx, circleCy, radius + 16, angle2938, sweepAng, true);
         ctx.stroke();
+
+        ctx.fillStyle = "#FEF9C3";
+        ctx.shadowColor = "rgba(254, 240, 138, 0.95)";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(tipWorldX, tipWorldY, 6.5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 
@@ -12361,22 +12412,103 @@ function drawNuzulToCircleMergedScene(
     );
   }
 
-  // --- SAHNE 04 · BÖLÜM 11 (s4-axis-focus-ek-1): 2938..3298 DAHİL = 361 BİRİM = 19² EKRAN KARTI ---
+  // --- SAHNE 04 · BÖLÜM 11 (s4-axis-focus-ek-1): DIŞ SAYAÇ + UÇAN 361 + EKRAN KARTI ---
   if (ek361State && ek361State.alpha > 0.01) {
-    const { alpha: ekA, countVal, sqReveal, sqPulse, p2938Glow, p3298Glow } = ek361State;
-    const cardW = 790;
-    const cardH = sqReveal > 0.05 ? 168 : 122;
+    const {
+      alpha: ekA,
+      countVal,
+      sweep361T,
+      sweepAng,
+      arcTipScreenX,
+      arcTipScreenY,
+      fly361T,
+      eqPrefixReveal,
+      sqReveal,
+      sqPulse,
+      p2938Glow,
+      p3298Glow,
+    } = ek361State;
+
+    // 1) Sarı yayın ucuyla birlikte çember dışında hareket eden "1 birim ... 361 birim" sayacı
+    const counterFadeIn = easeOutCubic(clamp01((sweep361T - 0.005) / 0.05));
+    const counterFadeOut =
+      fly361T > 0.005 ? 1 - easeOutCubic(clamp01(fly361T / 0.22)) : 1;
+    const counterAlpha = ekA * counterFadeIn * counterFadeOut;
+    if (counterAlpha > 0.01 && sweep361T > 0.005) {
+      const unitLabel = `${countVal} birim`;
+      ctx.save();
+      ctx.font = '700 22px "IBM Plex Mono", monospace';
+      const tw = ctx.measureText(unitLabel).width;
+      const badgeW = Math.max(116, tw + 24);
+      const badgeH = 38;
+      const badgeRightDesired = arcTipScreenX - 20;
+      const badgeCenterX = Math.max(
+        16 + badgeW / 2,
+        Math.min(1064 - badgeW / 2, badgeRightDesired - badgeW / 2)
+      );
+      const badgeCenterY = arcTipScreenY - Math.sin(sweepAng) * 40;
+
+      ctx.globalAlpha = counterAlpha * 0.72;
+      ctx.strokeStyle = "#FDE047";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(badgeCenterX + badgeW / 2, badgeCenterY);
+      ctx.lineTo(arcTipScreenX, arcTipScreenY);
+      ctx.stroke();
+
+      ctx.globalAlpha = counterAlpha;
+      ctx.fillStyle = "rgba(10, 14, 22, 0.92)";
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "rgba(253, 224, 71, 0.45)";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.roundRect(
+        badgeCenterX - badgeW / 2,
+        badgeCenterY - badgeH / 2,
+        badgeW,
+        badgeH,
+        10
+      );
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = countVal >= 361 ? "#FEF08A" : "#FDE047";
+      ctx.fillText(unitLabel, badgeCenterX, badgeCenterY + 1);
+      ctx.restore();
+    }
+
+    // 2) Geniş ekran kartı + 19X19 = 361 hedef konumu
+    const cardW = 960;
+    const cardH = Math.round(lerp(126, 188, eqPrefixReveal));
     const cardX = cx - cardW / 2;
     const cardY = 1528;
+    const row1Y = cardY + 42;
+    const row2Y = cardY + 86;
+    const row3Y = cardY + 142;
+
+    ctx.save();
+    ctx.font = '700 44px "IBM Plex Mono", monospace';
+    const prefixStr = "19X19 = ";
+    const suffixStr = "361";
+    const wPrefix = ctx.measureText(prefixStr).width;
+    const wSuffix = ctx.measureText(suffixStr).width;
+    const formulaStartX = cx - (wPrefix + wSuffix) / 2;
+    const slot361X = formulaStartX + wPrefix + wSuffix / 2;
+    const slot361Y = row3Y;
+    ctx.restore();
 
     ctx.save();
     ctx.globalAlpha = ekA;
-    ctx.fillStyle = "rgba(10, 14, 22, 0.90)";
+    ctx.fillStyle = "rgba(10, 14, 22, 0.92)";
     ctx.strokeStyle =
       sqPulse > 0.05
-        ? `rgba(253, 224, 71, ${(0.45 + 0.45 * sqPulse).toFixed(2)})`
-        : "rgba(148, 163, 184, 0.34)";
-    ctx.lineWidth = 2.2;
+        ? `rgba(253, 224, 71, ${(0.50 + 0.45 * sqPulse).toFixed(2)})`
+        : "rgba(148, 163, 184, 0.36)";
+    ctx.lineWidth = 2.4;
     if (sqPulse > 0.05) {
       ctx.shadowColor = "rgba(253, 224, 71, 0.45)";
       ctx.shadowBlur = 22 * sqPulse;
@@ -12387,56 +12519,122 @@ function drawNuzulToCircleMergedScene(
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Üst satır: 2938  ↔  3298  (dahil)  =  361 birim
-    const row1Y = cardY + 46;
-    ctx.font = '700 34px "IBM Plex Mono", monospace';
+    // Satır 1: "2938 ve 3298 arasındaki toplam birim sayısı"
     ctx.textBaseline = "middle";
-    const s2938 = "2938";
-    const sMid = " ↔ ";
-    const s3298 = "3298";
-    const sEq = ` (her ikisi dahil) = ${countVal} birim`;
-    const wA = ctx.measureText(s2938).width;
-    const wB = ctx.measureText(sMid).width;
-    const wC = ctx.measureText(s3298).width;
-    const wD = ctx.measureText(sEq).width;
-    let curX = cx - (wA + wB + wC + wD) / 2;
-
     ctx.textAlign = "left";
+    const s2938 = "2938";
+    const sVe = " ve ";
+    const s3298 = "3298";
+    const sRest = " arasındaki toplam birim sayısı";
+    ctx.font = '700 32px "IBM Plex Mono", monospace';
+    const w2938 = ctx.measureText(s2938).width;
+    const w3298 = ctx.measureText(s3298).width;
+    ctx.font = '600 31px "Plus Jakarta Sans", Arial, sans-serif';
+    const wVe = ctx.measureText(sVe).width;
+    const wRest = ctx.measureText(sRest).width;
+    let curX = cx - (w2938 + wVe + w3298 + wRest) / 2;
+
+    ctx.font = '700 32px "IBM Plex Mono", monospace';
     ctx.fillStyle = p2938Glow > 0.15 ? "#FFFFFF" : SEKAR_COLORS.orange2938Light;
     ctx.fillText(s2938, curX, row1Y);
-    curX += wA;
+    curX += w2938;
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.fillText(sMid, curX, row1Y);
-    curX += wB;
+    ctx.font = '600 31px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillStyle = "#E2E8F0";
+    ctx.fillText(sVe, curX, row1Y);
+    curX += wVe;
 
+    ctx.font = '700 32px "IBM Plex Mono", monospace';
     ctx.fillStyle = p3298Glow > 0.15 ? "#FFFFFF" : SEKAR_COLORS.blue3298Light;
     ctx.fillText(s3298, curX, row1Y);
-    curX += wC;
+    curX += w3298;
 
-    ctx.fillStyle = countVal >= 361 ? "#FDE047" : "#F8FAFC";
-    ctx.fillText(sEq, curX, row1Y);
+    ctx.font = '600 31px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillStyle = "#F8FAFC";
+    ctx.fillText(sRest, curX, row1Y);
 
-    // Alt satır: 361 = 19²  (19 × 19)
-    if (sqReveal > 0.02) {
+    // Satır 2: "(ikisi de dahil)"
+    ctx.textAlign = "center";
+    ctx.font = '500 25px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillStyle = "#CBD5E1";
+    ctx.fillText("(ikisi de dahil)", cx, row2Y);
+
+    // Satır 3: "19X19 = 361"
+    if (eqPrefixReveal > 0.01) {
       ctx.save();
-      ctx.globalAlpha = ekA * sqReveal;
-      ctx.translate(cx, cardY + 114);
-      const sc = 1 + 0.10 * sqPulse;
-      ctx.scale(sc, sc);
-      ctx.textAlign = "center";
+      ctx.globalAlpha = ekA * eqPrefixReveal;
+      ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.font = '700 42px "IBM Plex Mono", monospace';
+      ctx.font = '700 44px "IBM Plex Mono", monospace';
       if (sqPulse > 0.05) {
-        ctx.shadowColor = "rgba(253, 224, 71, 0.85)";
-        ctx.shadowBlur = 18 * sqPulse;
+        ctx.shadowColor = "rgba(253, 224, 71, 0.65)";
+        ctx.shadowBlur = 14 * sqPulse;
       }
-      ctx.fillStyle = sqPulse > 0.15 ? "#FEF9C3" : "#FDE047";
-      ctx.fillText("361 = 19²   (19 × 19)", 0, 0);
+      ctx.fillStyle = "#FDE047";
+      ctx.fillText(prefixStr, formulaStartX, slot361Y);
       ctx.restore();
     }
 
+    if (sqReveal > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = ekA * sqReveal;
+      ctx.translate(slot361X, slot361Y);
+      const sc = 1 + 0.12 * sqPulse;
+      ctx.scale(sc, sc);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 44px "IBM Plex Mono", monospace';
+      if (sqPulse > 0.05) {
+        ctx.shadowColor = "rgba(253, 224, 71, 0.90)";
+        ctx.shadowBlur = 20 * sqPulse;
+      }
+      ctx.fillStyle = sqPulse > 0.15 ? "#FEF9C3" : "#FDE047";
+      ctx.fillText(suffixStr, 0, 0);
+      ctx.restore();
+    }
     ctx.restore();
+
+    // 3) Çemberin üzerindeki yayların ucundan karta uçan "361"
+    if (fly361T > 0.004 && fly361T < 0.98) {
+      const srcX = arcTipScreenX - 18;
+      const srcY = arcTipScreenY;
+      const ctrlX = (srcX + slot361X) / 2 - 90;
+      const ctrlY = (srcY + slot361Y) / 2 - 36;
+      const inv = 1 - fly361T;
+      const curFlyX = inv * inv * srcX + 2 * inv * fly361T * ctrlX + fly361T * fly361T * slot361X;
+      const curFlyY = inv * inv * srcY + 2 * inv * fly361T * ctrlY + fly361T * fly361T * slot361Y;
+      const arcLift = Math.sin(Math.PI * fly361T);
+      const fadeFly =
+        easeOutCubic(clamp01(fly361T / 0.10)) *
+        (fly361T > 0.90 ? 1 - clamp01((fly361T - 0.90) / 0.08) : 1);
+
+      ctx.save();
+      ctx.globalAlpha = ekA * fadeFly * 0.45;
+      ctx.setLineDash([6, 7]);
+      ctx.strokeStyle = "#FDE047";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(srcX, srcY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, curFlyX, curFlyY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.globalAlpha = ekA * fadeFly;
+      ctx.translate(curFlyX, curFlyY);
+      const sLift = 1 + 0.18 * arcLift;
+      ctx.scale(sLift, sLift);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `700 ${Math.round(lerp(30, 44, fly361T))}px "IBM Plex Mono", monospace`;
+      ctx.shadowColor = "rgba(253, 224, 71, 0.95)";
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = "rgba(6, 9, 15, 0.94)";
+      ctx.lineWidth = 4.5;
+      ctx.fillStyle = "#FEF08A";
+      ctx.strokeText("361", 0, 0);
+      ctx.fillText("361", 0, 0);
+      ctx.restore();
+    }
   }
 
   ctx.restore();

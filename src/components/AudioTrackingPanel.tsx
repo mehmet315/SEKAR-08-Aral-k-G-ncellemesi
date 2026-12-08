@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Film,
   Loader2,
   Mic,
   Pencil,
@@ -29,6 +30,7 @@ import {
   SceneAudioAsset,
   SceneVoiceDiagnostic,
   TimelineEntry,
+  VideoExportTarget,
   getSceneSegmentTimings,
 } from "../hooks/useVideoStudio";
 
@@ -45,6 +47,8 @@ export interface AudioTrackingPanelProps {
   };
   draftVoiceMode: boolean;
   isExportingWebm: boolean;
+  exportProgress?: number;
+  activeExportTarget?: VideoExportTarget | null;
   isVoiceAndModelReady: boolean;
   ttsSpeed: number;
   applyGlobalTtsSpeed: (speed: number) => Promise<void>;
@@ -89,6 +93,12 @@ export interface AudioTrackingPanelProps {
     }
   ) => Promise<void>;
   applyBrowserWorkspaceToServer?: (opts?: { sceneId?: string }) => Promise<void>;
+  exportVideoWebm?: (options?: {
+    silent?: boolean;
+    sceneId?: string;
+    segmentIndex?: number;
+  }) => void;
+  cancelWebmExport?: () => void;
 }
 
 type TrackingViewMode = "scenes" | "segments";
@@ -254,6 +264,10 @@ export function AudioTrackingPanel({
   revoiceSingleScene,
   revoiceSingleSegment,
   applyBrowserWorkspaceToServer,
+  exportProgress = 0,
+  activeExportTarget = null,
+  exportVideoWebm,
+  cancelWebmExport,
 }: AudioTrackingPanelProps) {
   const [viewMode, setViewMode] = useState<TrackingViewMode>("segments");
   const [sceneFilterId, setSceneFilterId] = useState<string>("all");
@@ -571,12 +585,12 @@ export function AudioTrackingPanel({
       <div className="border-b border-[#1E2534] pb-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div>
           <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#F3F1EC] text-balance">
-            Ses düzenleme paneli
+            Ses ve Video Düzenleme Paneli
           </h2>
           <p className="text-xs sm:text-sm text-[#9CA3AF] mt-1">
             Sahneleri veya bölümleri sırayla izleyin; tek tıkla dinleyin,
-            metni düzenleyin veya yalnızca ilgili kısmı ElevenLabs ile
-            seslendirin.
+            metni düzenleyin, yalnızca ilgili kısmı ElevenLabs ile seslendirin
+            veya ayrı video oluşturun.
           </p>
         </div>
 
@@ -973,6 +987,48 @@ export function AudioTrackingPanel({
                         <span>{isPlayingThis ? "Durdur" : "Dinle"}</span>
                       </button>
 
+                      {exportVideoWebm &&
+                        (() => {
+                          const isExportingThisScene =
+                            isExportingWebm &&
+                            activeExportTarget?.kind === "scene" &&
+                            activeExportTarget.sceneId === entry.scene.id;
+                          return isExportingThisScene ? (
+                            <button
+                              type="button"
+                              onClick={() => cancelWebmExport?.()}
+                              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-[#D99B26]/70 bg-[#D99B26]/15 text-[#FDE68A] hover:bg-[#D99B26]/25 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                            >
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
+                              <span>Video (%{exportProgress}) · İptal</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                exportVideoWebm({ sceneId: entry.scene.id })
+                              }
+                              disabled={
+                                voicingStatus.isGenerating ||
+                                isExportingWebm ||
+                                draftVoiceMode ||
+                                !entry.hasVoice
+                              }
+                              title={
+                                draftVoiceMode
+                                  ? "Sahne videosu oluşturmak için Taslak Ses modunu kapatın"
+                                  : !entry.hasVoice
+                                    ? "Video oluşturmak için önce bu sahneyi seslendirin"
+                                    : "Bu sahneyi ayrı 9:16 MP4 video olarak dışa aktar"
+                              }
+                              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-[#2A3346] bg-[#0B0E14] text-[#CBD5E1] hover:text-[#F3F1EC] hover:border-[#D99B26]/60 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              <Film className="w-3.5 h-3.5 text-[#D99B26]" />
+                              <span>Video Yap</span>
+                            </button>
+                          );
+                        })()}
+
                       <button
                         type="button"
                         onClick={() =>
@@ -1215,6 +1271,53 @@ export function AudioTrackingPanel({
                         )}
                         <span>{isPlayingThis ? "Durdur" : "Dinle"}</span>
                       </button>
+
+                      {exportVideoWebm &&
+                        (() => {
+                          const isExportingThisSeg =
+                            isExportingWebm &&
+                            activeExportTarget?.kind === "segment" &&
+                            activeExportTarget.sceneId === row.scene.id &&
+                            activeExportTarget.segmentIndex === row.segmentIndex;
+                          return isExportingThisSeg ? (
+                            <button
+                              type="button"
+                              onClick={() => cancelWebmExport?.()}
+                              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-[#D99B26]/70 bg-[#D99B26]/15 text-[#FDE68A] hover:bg-[#D99B26]/25 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                            >
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D99B26]" />
+                              <span>Video (%{exportProgress}) · İptal</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                exportVideoWebm({
+                                  sceneId: row.scene.id,
+                                  segmentIndex: row.segmentIndex,
+                                })
+                              }
+                              disabled={
+                                voicingStatus.isGenerating ||
+                                isExportingWebm ||
+                                draftVoiceMode ||
+                                !row.hasVoice ||
+                                !hasRowText
+                              }
+                              title={
+                                draftVoiceMode
+                                  ? "Bölüm videosu oluşturmak için Taslak Ses modunu kapatın"
+                                  : !row.hasVoice
+                                    ? "Video oluşturmak için önce bu bölümü seslendirin"
+                                    : "Yalnızca bu bölümü ayrı 9:16 MP4 video olarak dışa aktar"
+                              }
+                              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-[#2A3346] bg-[#0B0E14] text-[#CBD5E1] hover:text-[#F3F1EC] hover:border-[#D99B26]/60 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              <Film className="w-3.5 h-3.5 text-[#D99B26]" />
+                              <span>Video Yap</span>
+                            </button>
+                          );
+                        })()}
 
                       <button
                         type="button"

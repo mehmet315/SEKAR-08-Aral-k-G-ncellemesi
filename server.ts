@@ -80,14 +80,19 @@ function buildZeroPaddedAudioFilename(filename: string): string | null {
   const padScene = String(s).padStart(2, "0");
   const padSeg = String(b).padStart(2, "0");
   const rawSnippet = canonical?.[3] ?? desc?.[3] ?? "";
-  const cleanSnippet = rawSnippet
+  let cleanSnippet = rawSnippet
     .replace(/[<>:"/\\|?*\x00-\x1F\x7F]+/g, " ")
     .replace(/\.{2,}/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[.\s,;:!\-]+|[.\s,;:!\-]+$/g, "")
-    .slice(0, 40)
-    .replace(/[. ]+$/g, "")
     .trim();
+  if (cleanSnippet.length > 40) {
+    const sliced = cleanSnippet.slice(0, 40);
+    const lastSpace = sliced.lastIndexOf(" ");
+    cleanSnippet = (lastSpace >= 28 ? sliced.slice(0, lastSpace) : sliced)
+      .replace(/^[.\s,;:!\-]+|[.\s,;:!\-]+$/g, "")
+      .trim();
+  }
   return cleanSnippet
     ? `Sahne ${padScene} - Bölüm ${padSeg} - ${cleanSnippet}.mp3`
     : `Sahne ${padScene} - Bölüm ${padSeg}.mp3`;
@@ -111,6 +116,8 @@ function normalizeAudioFilenamesInDir(dirPath: string): void {
         const toStat = fs.statSync(toAbs);
         if (fromStat.mtimeMs > toStat.mtimeMs) {
           fs.renameSync(fromAbs, toAbs);
+        } else {
+          fs.unlinkSync(fromAbs);
         }
       } else {
         fs.renameSync(fromAbs, toAbs);
@@ -716,7 +723,12 @@ function listLocalPublicAudioFilenames(publicAudioDir: string): string[] {
       // Skip unreadable entries
     }
   }
-  return results.sort((a, b) => a.localeCompare(b));
+  return results.sort((a, b) => {
+    const aCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(a);
+    const bCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(b);
+    if (aCanon !== bCanon) return aCanon ? -1 : 1;
+    return a.localeCompare(b);
+  });
 }
 
 async function githubApiRequest<T>(

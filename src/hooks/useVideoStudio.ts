@@ -83,6 +83,11 @@ export type PlaybackSpeed = 0.5 | 1 | 1.5 | 2;
 export const PLAYBACK_SPEEDS: PlaybackSpeed[] = [0.5, 1, 1.5, 2];
 export type Mp4ConvertStage = "audio" | "upload" | "transcode" | "download";
 
+export type VideoExportTarget =
+  | { kind: "full"; silent?: boolean }
+  | { kind: "scene"; sceneId: string; silent?: boolean }
+  | { kind: "segment"; sceneId: string; segmentIndex: number; silent?: boolean };
+
 export type AudioChangeRecord = ReviewAudioChangeRecord;
 
 export interface AudioUpdateNoticeState {
@@ -542,6 +547,22 @@ async function tryLoadLocalSegmentMp3(
     }
   }
   return null;
+}
+
+function sortPreferredSlotFilenames(
+  files: string[],
+  preferredDescriptive?: string
+): string[] {
+  return [...files].sort((a, b) => {
+    if (preferredDescriptive) {
+      if (a === preferredDescriptive && b !== preferredDescriptive) return -1;
+      if (b === preferredDescriptive && a !== preferredDescriptive) return 1;
+    }
+    const aCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(a);
+    const bCanon = /^Sahne \d{2} - Bölüm \d{2}/.test(b);
+    if (aCanon !== bCanon) return aCanon ? -1 : 1;
+    return a.localeCompare(b);
+  });
 }
 
 function mapSegmentWordsToScene(
@@ -1411,6 +1432,8 @@ export function useVideoStudio() {
   const [ttsSpeed, setTtsSpeedState] = useState<number>(DEFAULT_TTS_SPEED);
   const [isExportingWebm, setIsExportingWebm] = useState(false);
   const [isExportingSilent, setIsExportingSilent] = useState(false);
+  const [activeExportTarget, setActiveExportTarget] =
+    useState<VideoExportTarget | null>(null);
   const [isConvertingMp4, setIsConvertingMp4] = useState(false);
   const [mp4ConvertStage, setMp4ConvertStage] = useState<Mp4ConvertStage | null>(
     null
@@ -1527,6 +1550,9 @@ export function useVideoStudio() {
   const activeClipBaseRateRef = useRef<number>(1);
   const activeSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const activeGainRef = useRef<GainNode | null>(null);
+  const playbackHtmlAudioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackHtmlAudioUrlRef = useRef<string | null>(null);
+  const htmlAudioUnlockedRef = useRef<boolean>(false);
   const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const previewGainRef = useRef<GainNode | null>(null);
   const previewAudioElRef = useRef<HTMLAudioElement | null>(null);
@@ -1574,6 +1600,9 @@ export function useVideoStudio() {
   const serverStateSaveSeqRef = useRef<number>(0);
   const syncServerQueueRef = useRef<Promise<void>>(Promise.resolve());
   const sceneAudioMutationSeqRef = useRef<Record<string, number>>({});
+  const inFlightSceneLoadsRef = useRef<
+    Map<string, Promise<SceneAudioAsset | null>>
+  >(new Map());
 
   scenesRef.current = scenes;
   showSubtitlesRef.current = showSubtitles;
@@ -2024,7 +2053,55 @@ export function useVideoStudio() {
     } catch {
       // Ignore if audio context is unavailable
     }
+    try {
+      if (!playbackHtmlAudioRef.current) {
+        const a = new Audio();
+        a.preload = "auto";
+        playbackHtmlAudioRef.current = a;
+      }
+      if (
+        !htmlAudioUnlockedRef.current &&
+        !isPlayingRef.current &&
+        playbackHtmlAudioRef.current
+      ) {
+        const el = playbackHtmlAudioRef.current;
+        el.src =
+          "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+        const p = el.play();
+        if (p && typeof p.then === "function") {
+          void p
+            .then(() => {
+              if (!isPlayingRef.current) {
+                el.pause();
+                el.removeAttribute("src");
+              }
+              htmlAudioUnlockedRef.current = true;
+            })
+            .catch(() => {});
+        } else {
+          htmlAudioUnlockedRef.current = true;
+        }
+      }
+    } catch {
+      // Ignore HTMLAudio unlock failure
+    }
   }, [ensureAudioContext]);
+
+  const awaitAudioContextReady = useCallback(
+    async (ctx: AudioContext, timeoutMs = 150): Promise<boolean> => {
+      if (ctx.state === "running") return true;
+      try {
+        await Promise.race([
+          ctx.resume().catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+        ]);
+      } catch {
+        // Ignore resume failure
+      }
+      return (ctx.state as AudioContextState) === "running";
+    },
+    []
+  );
 
   const stopDraftSpeech = useCallback(() => {
     draftSpeechEpochRef.current += 1;
@@ -2061,6 +2138,22 @@ export function useVideoStudio() {
         // Ignore
       }
       activeGainRef.current = null;
+    }
+    if (playbackHtmlAudioRef.current) {
+      try {
+        playbackHtmlAudioRef.current.onloadedmetadata = null;
+        playbackHtmlAudioRef.current.onended = null;
+        playbackHtmlAudioRef.current.onerror = null;
+        playbackHtmlAudioRef.current.pause();
+        playbackHtmlAudioRef.current.removeAttribute("src");
+        playbackHtmlAudioRef.current.load();
+      } catch {
+        // Ignore HTMLAudio cleanup errors
+      }
+    }
+    if (playbackHtmlAudioUrlRef.current) {
+      URL.revokeObjectURL(playbackHtmlAudioUrlRef.current);
+      playbackHtmlAudioUrlRef.current = null;
     }
   }, []);
 
@@ -2581,6 +2674,9 @@ export function useVideoStudio() {
       stopAudioSource();
       if (exportSilentOnlyRef.current) return;
       const ctx = ensureAudioContext();
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
       const { entry } = findSceneAtTimeLive(offsetSec);
       const asset = audioAssetsRef.current[entry.scene.id];
 
@@ -2596,6 +2692,57 @@ export function useVideoStudio() {
 
       const speed = connectToExport ? 1 : playbackSpeedRef.current;
       activeClipBaseRateRef.current = asset.playbackRate;
+
+      // In sandboxed iframes or before AudioContext resumes, fall back to HTMLAudioElement for live preview
+      if (!connectToExport && ctx.state !== "running" && asset.rawWav.byteLength > 44) {
+        try {
+          const wavCopy = asset.rawWav.slice();
+          const blob = new Blob([wavCopy], { type: "audio/wav" });
+          const url = URL.createObjectURL(blob);
+          const audio = playbackHtmlAudioRef.current || new Audio();
+          audio.preload = "auto";
+          playbackHtmlAudioRef.current = audio;
+          playbackHtmlAudioUrlRef.current = url;
+          audio.playbackRate = Math.max(0.5, Math.min(2.5, asset.playbackRate * speed));
+          const targetAudioTime = Math.max(0, offsetInScene * asset.playbackRate);
+
+          const beginPlay = () => {
+            if (
+              playbackHtmlAudioRef.current !== audio ||
+              playbackHtmlAudioUrlRef.current !== url
+            ) {
+              return;
+            }
+            try {
+              if (targetAudioTime > 0.02 && Number.isFinite(audio.duration)) {
+                audio.currentTime = Math.min(
+                  Math.max(0, audio.duration - 0.04),
+                  targetAudioTime
+                );
+              }
+            } catch {
+              // Ignore seek errors
+            }
+            void audio.play().catch(() => {});
+          };
+
+          audio.onended = () => {
+            if (playbackHtmlAudioUrlRef.current === url) {
+              URL.revokeObjectURL(url);
+              playbackHtmlAudioUrlRef.current = null;
+            }
+          };
+          audio.src = url;
+          if (targetAudioTime <= 0.02) {
+            beginPlay();
+          } else {
+            audio.onloadedmetadata = beginPlay;
+          }
+          return;
+        } catch {
+          // Fall through to WebAudio source
+        }
+      }
 
       const source = ctx.createBufferSource();
       source.buffer = asset.audioBuffer;
@@ -2618,6 +2765,13 @@ export function useVideoStudio() {
           // Ignore duplicate connection
         }
       }
+
+      source.onended = () => {
+        if (activeSourceRef.current === source) {
+          activeSourceRef.current = null;
+          activeGainRef.current = null;
+        }
+      };
 
       source.start(0, bufferOffset);
       activeSourceRef.current = source;
@@ -3034,14 +3188,16 @@ export function useVideoStudio() {
               !(opts.segmentIndex !== undefined && targetSeg?.audioCleared)
             ) {
               const segIdx = opts.segmentIndex ?? 0;
-              const matchedFile = serverAudioFilesRef.current.find((name) => {
-                const slot = parseAudioSlotFromFilename(name);
-                return (
-                  slot !== null &&
-                  slot.sceneIndex === targetScene.index &&
-                  slot.segmentIndexZeroBased === segIdx
-                );
-              });
+              const matchedFile = sortPreferredSlotFilenames(
+                serverAudioFilesRef.current.filter((name) => {
+                  const slot = parseAudioSlotFromFilename(name);
+                  return (
+                    slot !== null &&
+                    slot.sceneIndex === targetScene.index &&
+                    slot.segmentIndexZeroBased === segIdx
+                  );
+                })
+              )[0];
               if (matchedFile) {
                 const ok = await playHtmlAudioUrl(
                   `/audio/${encodeURIComponent(matchedFile)}?t=${Date.now()}`,
@@ -3591,11 +3747,25 @@ export function useVideoStudio() {
         }
       });
 
-      const maybeEnsureAndPlayScene = (scId: string) => {
+      const preloadNextScene = (scId: string) => {
+        if (draftVoiceModeRef.current || recordingMode) return;
+        const curScenes = scenesRef.current;
+        const curIdx = curScenes.findIndex((s) => s.id === scId);
+        if (curIdx >= 0 && curIdx + 1 < curScenes.length) {
+          const nextSc = curScenes[curIdx + 1];
+          if (!nextSc.audioCleared && !audioAssetsRef.current[nextSc.id]) {
+            void ensureSceneAudioLoadedRef.current?.(nextSc.id);
+          }
+        }
+      };
+
+      const maybeEnsureAndPlayScene = (scId: string, atTimeSec: number) => {
+        preloadNextScene(scId);
         if (audioAssetsRef.current[scId]) {
-          startAudioForOffset(currentTimeRef.current, recordingMode);
+          startAudioForOffset(atTimeSec, recordingMode);
           return;
         }
+        stopAudioSource();
         if (draftVoiceModeRef.current || recordingMode) return;
         void ensureSceneAudioLoadedRef.current?.(scId).then((loadedAsset) => {
           if (
@@ -3606,27 +3776,37 @@ export function useVideoStudio() {
             return;
           }
           const curLookup = findSceneAtTimeLive(currentTimeRef.current);
-          if (curLookup.entry.scene.id === scId && !activeSourceRef.current) {
+          if (
+            curLookup.entry.scene.id === scId &&
+            !activeSourceRef.current &&
+            !playbackHtmlAudioUrlRef.current
+          ) {
             startAudioForOffset(currentTimeRef.current, false);
           }
         });
       };
 
+      preloadNextScene(lastSceneId);
       if (ctx.state === "suspended") {
+        // Start immediately (HTMLAudio fallback handles suspended AudioContext), and switch to WebAudio once resumed if not already playing
+        maybeEnsureAndPlayScene(lastSceneId, clampedStart);
         void ctx
           .resume()
           .then(() => {
             if (playEpochRef.current !== epoch || !isPlayingRef.current) return;
-            playStartOffsetRef.current = currentTimeRef.current;
-            playStartCtxTimeRef.current = ctx.currentTime;
-            playStartPerfTimeRef.current = performance.now();
-            maybeEnsureAndPlayScene(
-              findSceneAtTimeLive(currentTimeRef.current).entry.scene.id
-            );
+            if (!activeSourceRef.current && !playbackHtmlAudioUrlRef.current) {
+              playStartOffsetRef.current = currentTimeRef.current;
+              playStartCtxTimeRef.current = ctx.currentTime;
+              playStartPerfTimeRef.current = performance.now();
+              maybeEnsureAndPlayScene(
+                findSceneAtTimeLive(currentTimeRef.current).entry.scene.id,
+                currentTimeRef.current
+              );
+            }
           })
           .catch(() => {});
       } else {
-        maybeEnsureAndPlayScene(lastSceneId);
+        maybeEnsureAndPlayScene(lastSceneId, clampedStart);
       }
 
       syncBackgroundVideoPlayback(
@@ -3655,11 +3835,13 @@ export function useVideoStudio() {
             return;
           }
 
+          currentTimeRef.current = nextTime;
+
           const { entry } = findSceneAtTimeLive(nextTime);
           if (entry.scene.id !== lastSceneId) {
             lastSceneId = entry.scene.id;
             lastActiveVerseKeyRef.current = null;
-            maybeEnsureAndPlayScene(entry.scene.id);
+            maybeEnsureAndPlayScene(entry.scene.id, nextTime);
           }
 
           const localProgress =
@@ -3701,7 +3883,6 @@ export function useVideoStudio() {
             }
           });
 
-          currentTimeRef.current = nextTime;
           setCurrentTime(nextTime);
           drawFrameAt(nextTime, activeVerse);
         } catch (err) {
@@ -3763,6 +3944,16 @@ export function useVideoStudio() {
             );
           } catch {
             // Ignore if source already ended
+          }
+        }
+        if (playbackHtmlAudioRef.current && playbackHtmlAudioUrlRef.current) {
+          try {
+            playbackHtmlAudioRef.current.playbackRate = Math.max(
+              0.5,
+              Math.min(2.5, activeClipBaseRateRef.current * nextSpeed)
+            );
+          } catch {
+            // Ignore if HTMLAudio rate update fails
           }
         }
       }
@@ -4237,15 +4428,49 @@ export function useVideoStudio() {
     unlockAudioContext();
     if (isPlayingRef.current) {
       pausePlayback();
-    } else {
-      const { liveTotal } = getLiveTimeline();
-      const startFrom =
-        currentTimeRef.current >= liveTotal - 0.15
-          ? 0
-          : currentTimeRef.current;
-      startPlaybackFrom(startFrom, false);
+      return;
     }
-  }, [unlockAudioContext, pausePlayback, getLiveTimeline, startPlaybackFrom]);
+    const { liveTotal } = getLiveTimeline();
+    const startFrom =
+      currentTimeRef.current >= liveTotal - 0.15 ? 0 : currentTimeRef.current;
+    if (draftVoiceModeRef.current) {
+      startPlaybackFrom(startFrom, false);
+      return;
+    }
+    const { entry } = findSceneAtTimeLive(startFrom);
+    const targetScene = entry.scene;
+    if (targetScene.audioCleared || audioAssetsRef.current[targetScene.id]) {
+      startPlaybackFrom(startFrom, false);
+      return;
+    }
+    const epoch = playEpochRef.current + 1;
+    playEpochRef.current = epoch;
+    void (async () => {
+      await Promise.all([
+        awaitAudioContextReady(ensureAudioContext(), 140),
+        ensureSceneAudioLoadedRef.current?.(targetScene.id),
+      ]);
+      if (
+        playEpochRef.current !== epoch ||
+        isPlayingRef.current ||
+        isExportingRef.current ||
+        isConvertingMp4Ref.current
+      ) {
+        return;
+      }
+      const { liveTotal: freshTotal } = getLiveTimeline();
+      const resumeAt = Math.max(0, Math.min(startFrom, freshTotal));
+      startPlaybackFrom(resumeAt, false);
+    })();
+  }, [
+    unlockAudioContext,
+    awaitAudioContextReady,
+    ensureAudioContext,
+    pausePlayback,
+    getLiveTimeline,
+    findSceneAtTimeLive,
+    startPlaybackFrom,
+  ]);
 
   const playFromStart = useCallback(() => {
     if (isExportingRef.current || isConvertingMp4Ref.current) return;
@@ -4255,8 +4480,44 @@ export function useVideoStudio() {
     lastSelfDrawnTimeRef.current = 0;
     setCurrentTime(0);
     drawFrameAt(0);
-    startPlaybackFrom(0, false);
-  }, [unlockAudioContext, pausePlayback, drawFrameAt, startPlaybackFrom]);
+    if (draftVoiceModeRef.current) {
+      startPlaybackFrom(0, false);
+      return;
+    }
+    const firstScene = scenesRef.current[0];
+    if (
+      !firstScene ||
+      firstScene.audioCleared ||
+      audioAssetsRef.current[firstScene.id]
+    ) {
+      startPlaybackFrom(0, false);
+      return;
+    }
+    const epoch = playEpochRef.current + 1;
+    playEpochRef.current = epoch;
+    void (async () => {
+      await Promise.all([
+        awaitAudioContextReady(ensureAudioContext(), 140),
+        ensureSceneAudioLoadedRef.current?.(firstScene.id),
+      ]);
+      if (
+        playEpochRef.current !== epoch ||
+        isPlayingRef.current ||
+        isExportingRef.current ||
+        isConvertingMp4Ref.current
+      ) {
+        return;
+      }
+      startPlaybackFrom(0, false);
+    })();
+  }, [
+    unlockAudioContext,
+    awaitAudioContextReady,
+    ensureAudioContext,
+    pausePlayback,
+    drawFrameAt,
+    startPlaybackFrom,
+  ]);
 
   const beginScrub = useCallback(() => {
     if (isExportingRef.current || isConvertingMp4Ref.current) return;
@@ -4383,7 +4644,10 @@ export function useVideoStudio() {
       const epoch = playEpochRef.current + 1;
       playEpochRef.current = epoch;
       void (async () => {
-        await ensureSceneAudioLoadedRef.current?.(sceneId);
+        await Promise.all([
+          awaitAudioContextReady(ensureAudioContext(), 140),
+          ensureSceneAudioLoadedRef.current?.(sceneId),
+        ]);
         if (playEpochRef.current !== epoch || isExportingRef.current) return;
         const { live: freshLive } = getLiveTimeline();
         const freshIdx = freshLive.findIndex((t) => t.scene.id === sceneId);
@@ -4398,6 +4662,8 @@ export function useVideoStudio() {
     [
       pausePlayback,
       unlockAudioContext,
+      awaitAudioContextReady,
+      ensureAudioContext,
       getLiveTimeline,
       syncBackgroundVideoPlayback,
       drawFrameAt,
@@ -4577,14 +4843,17 @@ export function useVideoStudio() {
             scene.index,
             item.origSegIndex
           );
-          const serverSlotMatches = serverAudioFilesRef.current.filter((name) => {
-            const slot = parseAudioSlotFromFilename(name);
-            return (
-              slot !== null &&
-              slot.sceneIndex === scene.index &&
-              slot.segmentIndexZeroBased === item.origSegIndex
-            );
-          });
+          const serverSlotMatches = sortPreferredSlotFilenames(
+            serverAudioFilesRef.current.filter((name) => {
+              const slot = parseAudioSlotFromFilename(name);
+              return (
+                slot !== null &&
+                slot.sceneIndex === scene.index &&
+                slot.segmentIndexZeroBased === item.origSegIndex
+              );
+            }),
+            descriptiveFilename
+          );
           const loadedLocal = await tryLoadLocalSegmentMp3(
             [...serverSlotMatches, descriptiveFilename, legacyFilename],
             item.cleanSegText,
@@ -5145,7 +5414,7 @@ export function useVideoStudio() {
               return res ? { group: grp, ...res } : null;
             })
           );
-          if (parallel.every((r) => r === null)) {
+          if (parallel.some((r) => r === null)) {
             return null;
           }
           for (const r of parallel) {
@@ -5728,6 +5997,23 @@ export function useVideoStudio() {
     (renames: { from: string; to: string }[] = []) => {
       return enqueueServerSyncTask(async () => {
         try {
+          if (serverAudioFilesRef.current.length === 0) {
+            try {
+              const stRes = await fetch("/api/audio/status", { cache: "no-store" });
+              if (stRes.ok) {
+                const stData = (await stRes.json().catch(() => null)) as {
+                  ok?: boolean;
+                  files?: string[];
+                } | null;
+                if (stData?.ok && Array.isArray(stData.files)) {
+                  serverAudioFilesRef.current = stData.files;
+                  setServerAudioFiles(stData.files);
+                }
+              }
+            } catch {
+              // Non-fatal status fetch failure
+            }
+          }
           const keepFilenames = computeKeepAudioFilenames(
             scenesRef.current,
             serverAudioFilesRef.current
@@ -5950,177 +6236,195 @@ export function useVideoStudio() {
         return null;
       }
 
-      if (serverAudioFilesRef.current.length === 0) {
-        try {
-          const audioStatusRes = await fetch("/api/audio/status", {
-            cache: "no-store",
-            signal,
-          });
-          if (audioStatusRes.ok) {
-            const audioData = (await audioStatusRes
-              .json()
-              .catch(() => null)) as { ok?: boolean; files?: string[] } | null;
-            if (audioData?.ok && Array.isArray(audioData.files)) {
-              serverAudioFilesRef.current = audioData.files;
-              setServerAudioFiles(audioData.files);
+      const existingLoad = inFlightSceneLoadsRef.current.get(sceneId);
+      if (existingLoad) {
+        const res = await existingLoad;
+        if (signal?.aborted || draftVoiceModeRef.current) return null;
+        return audioAssetsRef.current[sceneId] ?? res;
+      }
+
+      const loadPromise = (async (): Promise<SceneAudioAsset | null> => {
+        if (serverAudioFilesRef.current.length === 0) {
+          try {
+            const audioStatusRes = await fetch("/api/audio/status", {
+              cache: "no-store",
+            });
+            if (audioStatusRes.ok) {
+              const audioData = (await audioStatusRes
+                .json()
+                .catch(() => null)) as { ok?: boolean; files?: string[] } | null;
+              if (audioData?.ok && Array.isArray(audioData.files)) {
+                serverAudioFilesRef.current = audioData.files;
+                setServerAudioFiles(audioData.files);
+              }
             }
+          } catch {
+            // Ignore status fetch failure
           }
-        } catch {
-          // Ignore status fetch failure
         }
-      }
 
-      const targetVoice = activeVoiceRef.current || DEFAULT_VOICE_ID;
-      const targetModel = activeTtsModelRef.current || DEFAULT_TTS_MODEL;
+        const targetVoice = activeVoiceRef.current || DEFAULT_VOICE_ID;
+        const targetModel = activeTtsModelRef.current || DEFAULT_TTS_MODEL;
 
-      try {
-        const loaded = await generateVoiceForScene(sc, targetVoice, {
-          cacheOnly: true,
-          preferredModel: targetModel,
-          signal,
-        });
-        if (loaded && !signal?.aborted && !draftVoiceModeRef.current) {
-          if (!audioAssetsRef.current[sc.id]) {
-            const nextMap = {
-              ...audioAssetsRef.current,
-              [sc.id]: loaded.asset,
-            };
-            audioAssetsRef.current = nextMap;
-            setAudioAssetsState(nextMap);
-          }
-          return audioAssetsRef.current[sc.id];
-        }
-      } catch {
-        // Fall through to lastGeneratedMetaRef check
-      }
-
-      const lastMeta = lastGeneratedMetaRef.current[sc.id];
-      if (lastMeta?.signature) {
-        const memLast = assetsBySignatureRef.current[lastMeta.signature];
-        const memSegMatches =
-          !sc.segments ||
-          !memLast?.segmentSpans ||
-          memLast.segmentSpans.length === sc.segments.length;
-        if (memLast && memSegMatches) {
-          if (!audioAssetsRef.current[sc.id]) {
-            const restoredMem = { ...memLast, fromCache: true };
-            const nextMap = {
-              ...audioAssetsRef.current,
-              [sc.id]: restoredMem,
-            };
-            audioAssetsRef.current = nextMap;
-            setAudioAssetsState(nextMap);
-          }
-          return audioAssetsRef.current[sc.id];
-        }
         try {
-          const idbLast = await readSceneAudioFromIdb(lastMeta.signature);
-          if (signal?.aborted) return null;
-          const idbSegMatches =
-            !sc.segments ||
-            !idbLast?.segmentSpans ||
-            idbLast.segmentSpans.length === sc.segments.length;
-          if (idbLast && idbLast.rawWav?.byteLength > 44 && idbSegMatches) {
-            const ctx = ensureAudioContext();
-            const rawWav = new Uint8Array(idbLast.rawWav);
-            if (!isPcm16WavSilent(rawWav)) {
-              const decoded = await ctx.decodeAudioData(rawWav.slice().buffer);
-              if (signal?.aborted) return null;
-              if (!isAudioBufferSilent(decoded)) {
-                const restoredRawDur = idbLast.rawDurationSec || decoded.duration;
-                const syncedSegmentSpans =
-                  idbLast.segmentSpans &&
-                  sc.segments &&
-                  idbLast.segmentSpans.length === sc.segments.length
-                    ? idbLast.segmentSpans.map((sp, idx) => ({
-                        ...sp,
-                        startSec: sp.startSec ?? sp.startProgress * restoredRawDur,
-                        endSec: sp.endSec ?? sp.endProgress * restoredRawDur,
-                        text: sp.text ?? sc.segments![idx].text,
-                        visualPhase: sc.segments![idx].visualPhase ?? sp.visualPhase,
-                      }))
-                    : idbLast.segmentSpans;
-                const restoredSegAudios: SceneSegmentAudioData[] | undefined =
-                  Array.isArray(idbLast.segmentAudios) &&
-                  idbLast.segmentAudios.length > 0
-                    ? idbLast.segmentAudios.map((sa) => {
-                        const saWav = new Uint8Array(sa.wavBytes);
-                        const saIsPlaceholder =
-                          Boolean(sa.isPlaceholder) ||
-                          (saWav.byteLength > 44 && isPcm16WavSilent(saWav));
-                        return {
-                          filename: sa.filename,
-                          wavBytes: saIsPlaceholder ? new Uint8Array(0) : saWav,
-                          mp3Bytes:
-                            !saIsPlaceholder && sa.mp3Bytes
-                              ? new Uint8Array(sa.mp3Bytes)
-                              : undefined,
-                          source: sa.source ?? "cache-idb",
-                          ...(saIsPlaceholder ? { isPlaceholder: true } : {}),
-                        };
-                      })
-                    : undefined;
-                const hasIncompleteSegments =
-                  Boolean(sc.segments && sc.segments.length > 0) &&
-                  (syncedSegmentSpans?.some((sp) => !sp.segmentSource) ||
-                    restoredSegAudios?.some((sa) => sa.isPlaceholder));
-                if (!hasIncompleteSegments) {
-            const segTotal =
-              sc.segments && sc.segments.length > 0 ? sc.segments.length : 1;
-            const resolvedVoiceUsed =
-              idbLast.voiceUsed || lastMeta.voiceId || targetVoice;
-            const resolvedVoicedAt = idbLast.savedAt || Date.now();
-            const loadedAsset: SceneAudioAsset = {
-              rawWav,
-              audioBuffer: decoded,
-              rawDurationSec: idbLast.rawDurationSec || decoded.duration,
-              playbackRate: idbLast.playbackRate || 1,
-              gainMultiplier: idbLast.gainMultiplier || 1,
-              durationSec:
-                idbLast.durationSec ||
-                decoded.duration / (idbLast.playbackRate || 1),
-              modelUsed: idbLast.modelUsed || lastMeta.modelUsed || targetModel,
-              voiceUsed: resolvedVoiceUsed,
-              speedUsed: idbLast.speedUsed ?? lastMeta.speedUsed,
-              voicedAt: resolvedVoicedAt,
-              fromCache: true,
-              sourceKind: "cache-idb",
-              segmentSpans: syncedSegmentSpans,
-              segmentAudios: restoredSegAudios,
-              alignmentWords: idbLast.alignmentWords,
-            };
-            assetsBySignatureRef.current[lastMeta.signature] = loadedAsset;
-            setSceneVoiceDiagnostics((prev) => ({
-              ...prev,
-              [sc.id]: {
-                source: "cache-idb",
-                modelUsed: loadedAsset.modelUsed,
-                voiceUsed: resolvedVoiceUsed,
-                totalSegments: segTotal,
-                apiSegments: 0,
-                cachedSegments: segTotal,
-                durationSec: loadedAsset.durationSec,
-                updatedAt: resolvedVoicedAt,
-              },
-            }));
+          const loaded = await generateVoiceForScene(sc, targetVoice, {
+            cacheOnly: true,
+            preferredModel: targetModel,
+          });
+          if (loaded && !draftVoiceModeRef.current) {
             if (!audioAssetsRef.current[sc.id]) {
               const nextMap = {
                 ...audioAssetsRef.current,
-                [sc.id]: loadedAsset,
+                [sc.id]: loaded.asset,
               };
               audioAssetsRef.current = nextMap;
               setAudioAssetsState(nextMap);
             }
-            return audioAssetsRef.current[sc.id] ?? loadedAsset;
+            return audioAssetsRef.current[sc.id];
+          }
+        } catch {
+          // Fall through to lastGeneratedMetaRef check
+        }
+
+        const lastMeta = lastGeneratedMetaRef.current[sc.id];
+        if (lastMeta?.signature) {
+          const memLast = assetsBySignatureRef.current[lastMeta.signature];
+          const memSegMatches =
+            !sc.segments ||
+            !memLast?.segmentSpans ||
+            memLast.segmentSpans.length === sc.segments.length;
+          if (memLast && memSegMatches) {
+            if (!audioAssetsRef.current[sc.id]) {
+              const restoredMem = { ...memLast, fromCache: true };
+              const nextMap = {
+                ...audioAssetsRef.current,
+                [sc.id]: restoredMem,
+              };
+              audioAssetsRef.current = nextMap;
+              setAudioAssetsState(nextMap);
+            }
+            return audioAssetsRef.current[sc.id];
+          }
+          try {
+            const idbLast = await readSceneAudioFromIdb(lastMeta.signature);
+            if (draftVoiceModeRef.current) return null;
+            const idbSegMatches =
+              !sc.segments ||
+              !idbLast?.segmentSpans ||
+              idbLast.segmentSpans.length === sc.segments.length;
+            if (idbLast && idbLast.rawWav?.byteLength > 44 && idbSegMatches) {
+              const ctx = ensureAudioContext();
+              const rawWav = new Uint8Array(idbLast.rawWav);
+              if (!isPcm16WavSilent(rawWav)) {
+                const decoded = await ctx.decodeAudioData(rawWav.slice().buffer);
+                if (draftVoiceModeRef.current) return null;
+                if (!isAudioBufferSilent(decoded)) {
+                  const restoredRawDur = idbLast.rawDurationSec || decoded.duration;
+                  const syncedSegmentSpans =
+                    idbLast.segmentSpans &&
+                    sc.segments &&
+                    idbLast.segmentSpans.length === sc.segments.length
+                      ? idbLast.segmentSpans.map((sp, idx) => ({
+                          ...sp,
+                          startSec: sp.startSec ?? sp.startProgress * restoredRawDur,
+                          endSec: sp.endSec ?? sp.endProgress * restoredRawDur,
+                          text: sp.text ?? sc.segments![idx].text,
+                          visualPhase: sc.segments![idx].visualPhase ?? sp.visualPhase,
+                        }))
+                      : idbLast.segmentSpans;
+                  const restoredSegAudios: SceneSegmentAudioData[] | undefined =
+                    Array.isArray(idbLast.segmentAudios) &&
+                    idbLast.segmentAudios.length > 0
+                      ? idbLast.segmentAudios.map((sa) => {
+                          const saWav = new Uint8Array(sa.wavBytes);
+                          const saIsPlaceholder =
+                            Boolean(sa.isPlaceholder) ||
+                            (saWav.byteLength > 44 && isPcm16WavSilent(saWav));
+                          return {
+                            filename: sa.filename,
+                            wavBytes: saIsPlaceholder ? new Uint8Array(0) : saWav,
+                            mp3Bytes:
+                              !saIsPlaceholder && sa.mp3Bytes
+                                ? new Uint8Array(sa.mp3Bytes)
+                                : undefined,
+                            source: sa.source ?? "cache-idb",
+                            ...(saIsPlaceholder ? { isPlaceholder: true } : {}),
+                          };
+                        })
+                      : undefined;
+                  const hasIncompleteSegments =
+                    Boolean(sc.segments && sc.segments.length > 0) &&
+                    (syncedSegmentSpans?.some((sp) => !sp.segmentSource) ||
+                      restoredSegAudios?.some((sa) => sa.isPlaceholder));
+                  if (!hasIncompleteSegments) {
+                    const segTotal =
+                      sc.segments && sc.segments.length > 0 ? sc.segments.length : 1;
+                    const resolvedVoiceUsed =
+                      idbLast.voiceUsed || lastMeta.voiceId || targetVoice;
+                    const resolvedVoicedAt = idbLast.savedAt || Date.now();
+                    const loadedAsset: SceneAudioAsset = {
+                      rawWav,
+                      audioBuffer: decoded,
+                      rawDurationSec: idbLast.rawDurationSec || decoded.duration,
+                      playbackRate: idbLast.playbackRate || 1,
+                      gainMultiplier: idbLast.gainMultiplier || 1,
+                      durationSec:
+                        idbLast.durationSec ||
+                        decoded.duration / (idbLast.playbackRate || 1),
+                      modelUsed: idbLast.modelUsed || lastMeta.modelUsed || targetModel,
+                      voiceUsed: resolvedVoiceUsed,
+                      speedUsed: idbLast.speedUsed ?? lastMeta.speedUsed,
+                      voicedAt: resolvedVoicedAt,
+                      fromCache: true,
+                      sourceKind: "cache-idb",
+                      segmentSpans: syncedSegmentSpans,
+                      segmentAudios: restoredSegAudios,
+                      alignmentWords: idbLast.alignmentWords,
+                    };
+                    assetsBySignatureRef.current[lastMeta.signature] = loadedAsset;
+                    setSceneVoiceDiagnostics((prev) => ({
+                      ...prev,
+                      [sc.id]: {
+                        source: "cache-idb",
+                        modelUsed: loadedAsset.modelUsed,
+                        voiceUsed: resolvedVoiceUsed,
+                        totalSegments: segTotal,
+                        apiSegments: 0,
+                        cachedSegments: segTotal,
+                        durationSec: loadedAsset.durationSec,
+                        updatedAt: resolvedVoicedAt,
+                      },
+                    }));
+                    if (!audioAssetsRef.current[sc.id]) {
+                      const nextMap = {
+                        ...audioAssetsRef.current,
+                        [sc.id]: loadedAsset,
+                      };
+                      audioAssetsRef.current = nextMap;
+                      setAudioAssetsState(nextMap);
+                    }
+                    return audioAssetsRef.current[sc.id] ?? loadedAsset;
+                  }
                 }
               }
             }
+          } catch {
+            // Ignore corrupted fallback IDB
           }
-        } catch {
-          // Ignore corrupted fallback IDB
+        }
+        return null;
+      })();
+
+      inFlightSceneLoadsRef.current.set(sceneId, loadPromise);
+      try {
+        const res = await loadPromise;
+        if (signal?.aborted || draftVoiceModeRef.current) return null;
+        return audioAssetsRef.current[sceneId] ?? res;
+      } finally {
+        if (inFlightSceneLoadsRef.current.get(sceneId) === loadPromise) {
+          inFlightSceneLoadsRef.current.delete(sceneId);
         }
       }
-      return null;
     },
     [ensureAudioContext, generateVoiceForScene]
   );
@@ -6853,14 +7157,17 @@ export function useVideoStudio() {
         } | null = null;
 
         if (!bypassCache) {
-          const serverSlotMatches = serverAudioFilesRef.current.filter((name) => {
-            const slot = parseAudioSlotFromFilename(name);
-            return (
-              slot !== null &&
-              slot.sceneIndex === target.index &&
-              slot.segmentIndexZeroBased === segmentIndex
-            );
-          });
+          const serverSlotMatches = sortPreferredSlotFilenames(
+            serverAudioFilesRef.current.filter((name) => {
+              const slot = parseAudioSlotFromFilename(name);
+              return (
+                slot !== null &&
+                slot.sceneIndex === target.index &&
+                slot.segmentIndexZeroBased === segmentIndex
+              );
+            }),
+            filename
+          );
           const localHit = await tryLoadLocalSegmentMp3(
             [...serverSlotMatches, filename, legacyFilename],
             cleanSegText,
@@ -7357,14 +7664,17 @@ export function useVideoStudio() {
                 sClean
               );
               const sLegacyFilename = getSegmentAudioFilename(target.index, idx);
-              const sServerSlotMatches = serverAudioFilesRef.current.filter((name) => {
-                const slot = parseAudioSlotFromFilename(name);
-                return (
-                  slot !== null &&
-                  slot.sceneIndex === target.index &&
-                  slot.segmentIndexZeroBased === idx
-                );
-              });
+              const sServerSlotMatches = sortPreferredSlotFilenames(
+                serverAudioFilesRef.current.filter((name) => {
+                  const slot = parseAudioSlotFromFilename(name);
+                  return (
+                    slot !== null &&
+                    slot.sceneIndex === target.index &&
+                    slot.segmentIndexZeroBased === idx
+                  );
+                }),
+                sFilename
+              );
               const sLocal = await tryLoadLocalSegmentMp3(
                 [...sServerSlotMatches, sFilename, sLegacyFilename],
                 sClean,
@@ -10271,9 +10581,18 @@ export function useVideoStudio() {
     async (
       liveEntries: TimelineEntry[],
       liveTotal: number,
-      assets: Record<string, SceneAudioAsset>
+      assets: Record<string, SceneAudioAsset>,
+      range?: { startSec: number; endSec: number }
     ): Promise<Uint8Array | null> => {
       if (liveTotal <= 0 || liveEntries.length === 0) return null;
+      const rangeStart = range
+        ? Math.max(0, Math.min(liveTotal, range.startSec))
+        : 0;
+      const rangeEnd = range
+        ? Math.max(rangeStart + 0.05, Math.min(liveTotal, range.endSec))
+        : liveTotal;
+      const clipDuration = Math.max(0.05, rangeEnd - rangeStart);
+
       const OfflineCtx =
         typeof window !== "undefined"
           ? window.OfflineAudioContext ||
@@ -10286,7 +10605,7 @@ export function useVideoStudio() {
       if (!OfflineCtx) return null;
 
       const sampleRate = 24000;
-      const totalFrames = Math.max(1, Math.ceil((liveTotal + 0.35) * sampleRate));
+      const totalFrames = Math.max(1, Math.ceil((clipDuration + 0.35) * sampleRate));
       const offlineCtx = new OfflineCtx(1, totalFrames, sampleRate);
 
       const lowShelf = offlineCtx.createBiquadFilter();
@@ -10396,21 +10715,36 @@ export function useVideoStudio() {
 
       let hasAnyAudio = false;
       for (const entry of liveEntries) {
+        if (entry.endSec <= rangeStart || entry.startSec >= rangeEnd) {
+          continue;
+        }
         const asset = assets[entry.scene.id];
         if (asset && asset.audioBuffer) {
-          hasAnyAudio = true;
-          const src = offlineCtx.createBufferSource();
-          src.buffer = asset.audioBuffer;
+          const winStart = Math.max(entry.startSec, rangeStart);
+          const winEnd = Math.min(entry.endSec, rangeEnd);
+          const whenInOffline = Math.max(0, winStart - rangeStart);
+          const offsetInScene = Math.max(0, winStart - entry.startSec);
           const rate = Math.max(0.25, Math.min(4, asset.playbackRate || 1));
-          src.playbackRate.value = rate;
-          const clipGain = offlineCtx.createGain();
-          clipGain.gain.value = asset.gainMultiplier ?? 1;
-          src.connect(clipGain);
-          clipGain.connect(lowShelf);
-          src.start(entry.startSec, 0);
-          const naturalPlaySec = asset.audioBuffer.duration / rate;
-          if (naturalPlaySec > entry.durationSec + 0.05) {
-            src.stop(entry.endSec);
+          const bufferOffset = offsetInScene * rate;
+          const naturalRemainingSec = Math.max(
+            0,
+            (asset.audioBuffer.duration - bufferOffset) / rate
+          );
+          const windowDur = Math.max(0, winEnd - winStart);
+
+          if (naturalRemainingSec > 0.02 && windowDur > 0.02) {
+            hasAnyAudio = true;
+            const src = offlineCtx.createBufferSource();
+            src.buffer = asset.audioBuffer;
+            src.playbackRate.value = rate;
+            const clipGain = offlineCtx.createGain();
+            clipGain.gain.value = asset.gainMultiplier ?? 1;
+            src.connect(clipGain);
+            clipGain.connect(lowShelf);
+            src.start(whenInOffline, bufferOffset);
+            if (naturalRemainingSec > windowDur + 0.02 || winEnd < entry.endSec) {
+              src.stop(whenInOffline + windowDur);
+            }
           }
         }
 
@@ -10419,8 +10753,11 @@ export function useVideoStudio() {
           const atSec =
             entry.startSec +
             Math.max(0, Math.min(1, threshold)) * entry.durationSec;
-          if (atSec >= 0 && atSec < liveTotal) {
-            scheduleOfflineArrivalPop(atSec, idx % 2 === 0 ? 1 : 1.12);
+          if (atSec >= rangeStart && atSec < rangeEnd) {
+            scheduleOfflineArrivalPop(
+              Math.max(0, atSec - rangeStart),
+              idx % 2 === 0 ? 1 : 1.12
+            );
           }
         });
 
@@ -10439,8 +10776,8 @@ export function useVideoStudio() {
               : null;
           if (nextKey !== null && nextKey !== lastVerseKey) {
             const atSec = entry.startSec + localProgress * entry.durationSec;
-            if (atSec >= 0 && atSec < liveTotal) {
-              scheduleOfflinePageTurnSound(atSec);
+            if (atSec >= rangeStart && atSec < rangeEnd) {
+              scheduleOfflinePageTurnSound(Math.max(0, atSec - rangeStart));
             }
           }
           lastVerseKey = nextKey;
@@ -10749,14 +11086,29 @@ export function useVideoStudio() {
         setIsConvertingMp4(false);
         setMp4ConvertStage(null);
         setExportProgress(0);
+        setActiveExportTarget(null);
       }
     },
     []
   );
 
   const exportVideoWebm = useCallback(
-    (options?: { silent?: boolean }) => {
+    (options?: { silent?: boolean; sceneId?: string; segmentIndex?: number }) => {
       const silentMode = Boolean(options?.silent);
+      const targetSceneId = options?.sceneId;
+      const targetSegmentIndex =
+        typeof options?.segmentIndex === "number" ? options.segmentIndex : undefined;
+      const exportTarget: VideoExportTarget = targetSceneId
+        ? typeof targetSegmentIndex === "number"
+          ? {
+              kind: "segment",
+              sceneId: targetSceneId,
+              segmentIndex: targetSegmentIndex,
+              silent: silentMode,
+            }
+          : { kind: "scene", sceneId: targetSceneId, silent: silentMode }
+        : { kind: "full", silent: silentMode };
+
       unlockAudioContext();
       if (!silentMode && draftVoiceModeRef.current) return;
       const canvas = canvasRef.current;
@@ -10795,6 +11147,7 @@ export function useVideoStudio() {
       exportCancelledRef.current = false;
       exportSilentOnlyRef.current = silentMode;
       isExportingRef.current = true;
+      setActiveExportTarget(exportTarget);
       setIsExportingWebm(true);
       setIsExportingSilent(silentMode);
       setExportProgress(0);
@@ -10809,13 +11162,18 @@ export function useVideoStudio() {
       void (async () => {
         try {
           if (!silentMode && !draftVoiceModeRef.current) {
-            await ensureAllScenesAudioLoaded();
+            if (targetSceneId) {
+              await ensureSceneAudioLoaded(targetSceneId);
+            } else {
+              await ensureAllScenesAudioLoaded();
+            }
             if (exportCancelledRef.current) {
               isExportingRef.current = false;
               exportSilentOnlyRef.current = false;
               setIsExportingWebm(false);
               setIsExportingSilent(false);
               setExportProgress(0);
+              setActiveExportTarget(null);
               return;
             }
           }
@@ -10825,13 +11183,76 @@ export function useVideoStudio() {
             throw new Error("Zaman çizelgesi süresi hesaplanamadı.");
           }
 
+          let rangeStartSec = 0;
+          let rangeEndSec = liveTotal;
+          let baseFilename = silentMode
+            ? "allah-bu-ornekle-ne-demek-istedi-9x16-sessiz"
+            : "allah-bu-ornekle-ne-demek-istedi-9x16";
+
+          if (targetSceneId) {
+            const targetEntry = liveEntries.find(
+              (e) => e.scene.id === targetSceneId
+            );
+            if (!targetEntry) {
+              throw new Error("Dışa aktarılacak sahne bulunamadı.");
+            }
+            const padScene = String(targetEntry.scene.index).padStart(2, "0");
+            if (typeof targetSegmentIndex === "number") {
+              const spans =
+                getSceneSegmentTimings(
+                  targetEntry.scene,
+                  audioAssetsRef.current[targetEntry.scene.id],
+                  ttsSpeedRef.current
+                ) || [];
+              const span = spans[targetSegmentIndex];
+              if (!span) {
+                throw new Error("Dışa aktarılacak bölüm zamanlaması bulunamadı.");
+              }
+              const segStart =
+                targetEntry.startSec + span.startProgress * targetEntry.durationSec;
+              const nextSpan = spans[targetSegmentIndex + 1];
+              const rawSegEnd =
+                targetEntry.startSec + span.endProgress * targetEntry.durationSec;
+              const nextSegStart = nextSpan
+                ? targetEntry.startSec +
+                  nextSpan.startProgress * targetEntry.durationSec
+                : targetEntry.endSec;
+              const segEnd = nextSpan
+                ? Math.min(nextSegStart, Math.max(segStart + 0.35, rawSegEnd + 0.15))
+                : targetEntry.endSec;
+              rangeStartSec = Math.max(0, segStart);
+              rangeEndSec = Math.min(
+                liveTotal,
+                Math.max(rangeStartSec + 0.25, segEnd)
+              );
+              const padSeg = String(targetSegmentIndex + 1).padStart(2, "0");
+              baseFilename = `sahne-${padScene}-bolum-${padSeg}-9x16${
+                silentMode ? "-sessiz" : ""
+              }`;
+            } else {
+              rangeStartSec = Math.max(0, targetEntry.startSec);
+              rangeEndSec = Math.min(
+                liveTotal,
+                Math.max(rangeStartSec + 0.25, targetEntry.endSec)
+              );
+              baseFilename = `sahne-${padScene}-video-9x16${
+                silentMode ? "-sessiz" : ""
+              }`;
+            }
+          }
+
+          const clipDuration = Math.max(0.1, rangeEndSec - rangeStartSec);
+
           let preRenderedMasterWav: Uint8Array | null = null;
           if (!silentMode) {
             try {
               preRenderedMasterWav = await renderOfflineMasterAudioWav(
                 liveEntries,
                 liveTotal,
-                audioAssetsRef.current
+                audioAssetsRef.current,
+                targetSceneId
+                  ? { startSec: rangeStartSec, endSec: rangeEndSec }
+                  : undefined
               );
             } catch {
               preRenderedMasterWav = null;
@@ -10842,6 +11263,7 @@ export function useVideoStudio() {
               setIsExportingWebm(false);
               setIsExportingSilent(false);
               setExportProgress(0);
+              setActiveExportTarget(null);
               return;
             }
           }
@@ -10932,39 +11354,51 @@ export function useVideoStudio() {
 
             if (!exportCancelledRef.current && chunks.length > 0) {
               const blob = new Blob(chunks, { type: picked.mime });
-              const baseFilename = silentMode
-                ? "allah-bu-ornekle-ne-demek-istedi-9x16-sessiz"
-                : "allah-bu-ornekle-ne-demek-istedi-9x16";
-
               void convertRecordedBlobToMp4Chunked({
                 recordedBlob: blob,
                 mp4BaseFilename: baseFilename,
                 fallbackExt: picked.ext,
                 masterAudioWav: preRenderedMasterWav,
-                durationSec: liveTotal,
+                durationSec: clipDuration,
               });
+            } else {
+              setActiveExportTarget(null);
             }
           };
 
           exportRecorderRef.current = recorder;
 
-          currentTimeRef.current = 0;
-          lastSelfDrawnTimeRef.current = 0;
-          setCurrentTime(0);
-          drawFrameAt(0);
+          currentTimeRef.current = rangeStartSec;
+          lastSelfDrawnTimeRef.current = rangeStartSec;
+          setCurrentTime(rangeStartSec);
+          drawFrameAt(rangeStartSec);
           if (typeof videoTrack?.requestFrame === "function") {
             videoTrack.requestFrame();
           }
 
           recorder.start(250);
 
-          let lastSceneId = findSceneAtTimeLive(0).entry.scene.id;
+          const initialLookup = findSceneAtTimeLive(rangeStartSec);
+          let lastSceneId = initialLookup.entry.scene.id;
           lastActiveVerseKeyRef.current = null;
           triggeredCuesRef.current.clear();
+          const initProgress =
+            initialLookup.entry.durationSec > 0
+              ? (rangeStartSec - initialLookup.entry.startSec) /
+                initialLookup.entry.durationSec
+              : 0;
+          getSceneArrivalCues(
+            lastSceneId,
+            audioAssetsRef.current[lastSceneId]
+          ).forEach((threshold, idx) => {
+            if (initProgress > threshold + 0.04) {
+              triggeredCuesRef.current.add(`${lastSceneId}:${idx}`);
+            }
+          });
           if (!silentMode) {
-            startAudioForOffset(0, true);
+            startAudioForOffset(rangeStartSec, true);
           }
-          syncBackgroundVideoPlayback(true, 0, 1);
+          syncBackgroundVideoPlayback(true, rangeStartSec, 1);
 
           const startPerfMs = performance.now();
           let lastUiUpdateMs = 0;
@@ -10974,15 +11408,16 @@ export function useVideoStudio() {
             if (exportStopped || exportCancelledRef.current || !isExportingRef.current) {
               return;
             }
-            const t = (performance.now() - startPerfMs) / 1000;
-            if (t >= liveTotal) {
+            const elapsed = (performance.now() - startPerfMs) / 1000;
+            const t = rangeStartSec + elapsed;
+            if (elapsed >= clipDuration) {
               exportStopped = true;
               cleanupWorker();
-              currentTimeRef.current = liveTotal;
-              lastSelfDrawnTimeRef.current = liveTotal;
-              setCurrentTime(liveTotal);
+              currentTimeRef.current = rangeEndSec;
+              lastSelfDrawnTimeRef.current = rangeEndSec;
+              setCurrentTime(rangeEndSec);
               setExportProgress(100);
-              drawFrameAt(liveTotal);
+              drawFrameAt(rangeEndSec);
               if (typeof videoTrack?.requestFrame === "function") {
                 videoTrack.requestFrame();
               }
@@ -11063,7 +11498,7 @@ export function useVideoStudio() {
                 lastUiUpdateMs = nowMs;
                 setCurrentTime(t);
                 setExportProgress(
-                  Math.min(99, Math.round((t / liveTotal) * 100))
+                  Math.min(99, Math.round((elapsed / clipDuration) * 100))
                 );
               }
             } catch (err) {
@@ -11106,19 +11541,23 @@ export function useVideoStudio() {
               fallbackTimerId = null;
             }
           };
-        } catch {
+        } catch (err: unknown) {
           cleanupWorker();
           isExportingRef.current = false;
           exportSilentOnlyRef.current = false;
           setIsExportingWebm(false);
           setIsExportingSilent(false);
+          setActiveExportTarget(null);
           if (exportSilentCleanupRef.current) {
             exportSilentCleanupRef.current();
             exportSilentCleanupRef.current = null;
           }
           setVoicingStatus((prev) => ({
             ...prev,
-            error: "Video dışa aktarma başlatılamadı.",
+            error:
+              err instanceof Error && err.message
+                ? err.message
+                : "Video dışa aktarma başlatılamadı.",
           }));
         }
       })();
@@ -11126,6 +11565,7 @@ export function useVideoStudio() {
     [
       unlockAudioContext,
       pausePlayback,
+      ensureSceneAudioLoaded,
       ensureAllScenesAudioLoaded,
       ensureAudioContext,
       getLiveTimeline,
@@ -11143,6 +11583,7 @@ export function useVideoStudio() {
 
   const cancelWebmExport = useCallback(() => {
     exportCancelledRef.current = true;
+    setActiveExportTarget(null);
     if (exportWorkerCleanupRef.current) {
       exportWorkerCleanupRef.current();
       exportWorkerCleanupRef.current = null;
@@ -11266,6 +11707,7 @@ export function useVideoStudio() {
     refreshApiStatus,
     isExportingWebm,
     isExportingSilent,
+    activeExportTarget,
     isConvertingMp4,
     mp4ConvertStage,
     exportProgress,
