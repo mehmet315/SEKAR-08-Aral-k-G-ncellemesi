@@ -109,7 +109,7 @@ const VALID_BG_PRESETS = new Set<PersistedBackgroundPreset>([
   "custom",
 ]);
 
-const VALID_PLAYBACK_SPEEDS = new Set([0.5, 1, 1.5, 2]);
+const VALID_PLAYBACK_SPEEDS = new Set([1, 2]);
 const VALID_SEG_SOURCES = new Set([
   "local-mp3",
   "cache-idb",

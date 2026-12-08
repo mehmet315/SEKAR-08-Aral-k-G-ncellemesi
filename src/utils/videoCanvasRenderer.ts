@@ -3118,7 +3118,8 @@ export function renderVideoFrame(
           segmentTimings,
           bulletItems,
           resolvedSceneDuration,
-          isFullscreenVerseActive
+          isFullscreenVerseActive,
+          height
         );
         break;
       case "ruler-to-circle-units":
@@ -4324,20 +4325,21 @@ function computeDivSchedule(
   initTailStartSec: number,
   init26StartSec: number,
   block1StartSec: number,
-  tailReserveSec = 0.9
+  tailReserveSec = 0.9,
+  fillWindow = false
 ): Div24Schedule {
   const totalTokens = tokens.length;
   const tokenStarts = new Array<number>(totalTokens).fill(9999);
   const pairStarts = new Array<number>(totalTokens).fill(9999);
   const tokenRevealDur = 0.095;
 
-  // Tam kısım ve virgül ("1," veya "6,")
+  // Tam kısım ve virgül ("1," veya "3,")
   const pStart = Math.max(0.22, prefixStartSec);
   for (let i = 0; i < prefixAndCommaLen; i++) {
     tokenStarts[i] = pStart + i * 0.09;
   }
 
-  // Virgülden sonraki ilk bölüm (ör. "26" veya "789473684210526")
+  // Virgülden sonraki ilk bölüm (ör. "26" veya "994210526")
   const leadCount = Math.max(0, initialTailLen - 2);
   const tailBaseIdx = prefixAndCommaLen;
   const tStart = Math.max(pStart + prefixAndCommaLen * 0.09 + 0.12, initTailStartSec);
@@ -4367,8 +4369,9 @@ function computeDivSchedule(
       getDivBlockTypeDur(b, fullCycles) + getDivBlockPostPause(b, fullCycles);
   }
   const availAfterB1 = Math.max(1.2, totalWindowSec - block1StartSec - tailReserveSec);
-  const fitScale =
-    availAfterB1 < baseBlocksTotal
+  const fitScale = fillWindow
+    ? Math.max(0.42, availAfterB1 / Math.max(0.1, baseBlocksTotal))
+    : availAfterB1 < baseBlocksTotal
       ? Math.max(0.42, availAfterB1 / baseBlocksTotal)
       : 1;
 
@@ -4439,11 +4442,11 @@ function drawScene1DivBackdropVeil(
     width * 0.12,
     cx,
     height * 0.5,
-    height * 0.68
+    height * 0.72
   );
-  veil.addColorStop(0, "rgba(8, 12, 20, 0.94)");
-  veil.addColorStop(0.7, "rgba(6, 10, 17, 0.96)");
-  veil.addColorStop(1, "rgba(4, 7, 13, 0.98)");
+  veil.addColorStop(0, "rgba(4, 7, 13, 0.985)");
+  veil.addColorStop(0.7, "rgba(3, 6, 11, 0.992)");
+  veil.addColorStop(1, "rgba(2, 4, 8, 0.996)");
   ctx.fillStyle = veil;
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
@@ -4637,7 +4640,8 @@ function drawVerseHook2631Scene(
   segmentTimings?: RenderSegmentTiming[],
   _bulletItems: string[] = [],
   sceneDurationSec = 116.4,
-  _isVerseOverlayActive = false
+  _isVerseOverlayActive = false,
+  canvasHeight = Math.round(cy / 0.46)
 ) {
   const segArabic = getPhaseTiming(segmentTimings, "s1-arabic-open", 0.0, 0.032);
   const segTurkish = getPhaseTiming(
@@ -7045,16 +7049,19 @@ function drawVerseHook2631Scene(
     }
   }
 
-  // 7. DEVASA "24 / 19 =" VE ARDINDAN 1.5 SN BEKLEME + TEMİZLENİP "129 / 19 =" GÖSTERİMİ
+  // 7. DEVASA "24 / 19 =" VE ARDINDAN 1.5 SN BEKLEME + TEMİZLENİP "75.89 / 19 =" GÖSTERİMİ
   const safeSceneDur = Math.max(15, sceneDurationSec);
   const divShowcaseEndP = segName19.startProgress;
-  if (p >= div24StartP && p < divShowcaseEndP) {
-    const veilElapsedSec = Math.max(0, (p - div24StartP) * safeSceneDur);
+  const veilStartP = segDiv129 ? Math.min(div24StartP, segDiv129.startProgress) : div24StartP;
+  if (p >= veilStartP && p < divShowcaseEndP) {
+    const veilElapsedSec = Math.max(0, (p - veilStartP) * safeSceneDur);
     const veilRemSec = Math.max(0, (divShowcaseEndP - p) * safeSceneDur);
     const veilIn = easeOutCubic(clamp01(veilElapsedSec / 0.32));
-    const veilOutDur = segDiv129 ? 1.5 : Math.min(1.5, Math.max(0.55, ((div24EndP - div24StartP) * safeSceneDur) * 0.14));
+    const veilOutDur = segDiv129
+      ? 1.0
+      : Math.min(1.5, Math.max(0.55, ((div24EndP - div24StartP) * safeSceneDur) * 0.14));
     const veilOut = easeInOutCubic(clamp01(veilRemSec / veilOutDur));
-    drawScene1DivBackdropVeil(ctx, width, cy * 2, cx, veilIn * veilOut);
+    drawScene1DivBackdropVeil(ctx, width, canvasHeight, cx, veilIn * veilOut);
   }
 
   // 7A. "24 / 19 =" GÖSTERİMİ (1.5 saniyelik bekleme sonuna kadar kalır, "veya başka bir sayıyı..." başında temizlenir)
@@ -7176,7 +7183,7 @@ function drawVerseHook2631Scene(
 
   // 7B. "Veya başka bir sayıyı on dokuza bölün, yine benzer bir model görürsünüz." ->
   //     Sahne temizlendikten hemen sonra aynı efektle "75.89 / 19 =" gösterimi,
-  //     tamamlandıktan sonra 2 saniye sahnede bekleyip 1.5 saniye içinde yavaşça sönümlenerek kaybolur
+  //     tamamlandıktan sonra 1.5 saniye sahnede bekleyip 1.0 saniye içinde çözülerek kaybolur
   if (segDiv129) {
     const div7589StartP = segDiv129.startProgress + 0.48 / safeSceneDur;
     const div7589EndP = segName19.startProgress;
@@ -7223,6 +7230,10 @@ function drawVerseHook2631Scene(
       );
       const block1_7589StartSec = Math.max(init26_7589StartSec + 0.72, wordYineSec + 0.15);
 
+      const holdAfter7589Sec = 1.5;
+      const fadeOut7589Dur = 1.0;
+      const totalTail7589Sec = holdAfter7589Sec + fadeOut7589Dur;
+
       const schedule7589 = computeDivSchedule(
         DIV7589_TOKENS,
         4,
@@ -7234,17 +7245,22 @@ function drawVerseHook2631Scene(
         tail7589StartSec,
         init26_7589StartSec,
         block1_7589StartSec,
-        3.5
+        totalTail7589Sec + 0.1,
+        true
       );
 
       const last7589TokStart =
-        schedule7589.tokenStarts[DIV7589_TOKENS.length - 1] ?? totalWindow7589Sec * 0.68;
+        schedule7589.tokenStarts[DIV7589_TOKENS.length - 1] ??
+        Math.max(0.5, totalWindow7589Sec - totalTail7589Sec);
       const anim7589DoneSec = last7589TokStart + schedule7589.tokenRevealDur;
-      const remainingAfterAnim = Math.max(0.8, totalWindow7589Sec - anim7589DoneSec);
-      const fadeOut7589Dur = Math.min(1.5, Math.max(0.55, remainingAfterAnim * 0.43));
-      const fadeOut7589StartSec = Math.max(
-        anim7589DoneSec + Math.min(2.0, Math.max(0.25, remainingAfterAnim - fadeOut7589Dur)),
-        totalWindow7589Sec - fadeOut7589Dur
+      const remainingAfterAnim = Math.max(0.4, totalWindow7589Sec - anim7589DoneSec);
+      const fadeOut7589StartSec =
+        remainingAfterAnim >= totalTail7589Sec - 0.15
+          ? anim7589DoneSec + holdAfter7589Sec
+          : Math.max(anim7589DoneSec, totalWindow7589Sec - Math.min(fadeOut7589Dur, remainingAfterAnim));
+      const actualFadeOut7589Dur = Math.max(
+        0.25,
+        Math.min(fadeOut7589Dur, totalWindow7589Sec - fadeOut7589StartSec)
       );
 
       const fadeIn7589 = easeOutCubic(clamp01(elapsed7589Sec / 0.32));
@@ -7253,7 +7269,7 @@ function drawVerseHook2631Scene(
           ? 1
           : 1 -
             easeInOutCubic(
-              clamp01((elapsed7589Sec - fadeOut7589StartSec) / fadeOut7589Dur)
+              clamp01((elapsed7589Sec - fadeOut7589StartSec) / actualFadeOut7589Dur)
             );
       const panel7589Alpha = fadeIn7589 * fadeOut7589;
 

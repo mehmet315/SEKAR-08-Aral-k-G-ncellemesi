@@ -38,16 +38,25 @@ import {
   PLAYBACK_SPEEDS,
   TTS_MODEL_OPTIONS,
   TtsModelId,
-  getSceneSegmentTimings,
   useVideoStudio,
 } from "./hooks/useVideoStudio";
 import { AudioTrackingPanel } from "./components/AudioTrackingPanel";
+import {
+  SegmentControlCard,
+  SegmentRowModel,
+  ServerVideoModalState,
+  ServerVideoPreviewModal,
+  buildSegmentRowsForEntry,
+} from "./components/SegmentControlCard";
 import {
   buildProjectSrt,
   buildSceneSrt,
   downloadTextFile,
 } from "./utils/exportFormats";
-import { parseAudioSlotFromFilename } from "./utils/mp3ZipExport";
+import {
+  parseAudioSlotFromFilename,
+  parseVideoSlotFromFilename,
+} from "./utils/mp3ZipExport";
 import { formatTimecode } from "./utils/wavUtils";
 
 const PROOF_STEPS = [
@@ -129,6 +138,7 @@ export default function App() {
     setHighContrastPreview,
     episodeNumber,
     setEpisodeNumber,
+    savedTimingState,
     audioAssets,
     serverAudioFiles,
     serverAudioVoiceByFile,
@@ -165,7 +175,8 @@ export default function App() {
     endScrub,
     seekTo,
     jumpToScene,
-    goToAdjacentScene,
+    jumpToSegment,
+    goToAdjacentSegment,
     toggleAudioPreview,
     voiceAllScenes,
     cancelVoicing,
@@ -222,6 +233,8 @@ export default function App() {
   const [editPanelReminderNotice, setEditPanelReminderNotice] = useState<
     string | null
   >(null);
+  const [playerVideoModalState, setPlayerVideoModalState] =
+    useState<ServerVideoModalState | null>(null);
 
   useEffect(() => {
     setGlobalVoiceDraft(!voice || voice === ENV_VOICE_ID_TOKEN ? "" : voice);
@@ -352,53 +365,73 @@ export default function App() {
       voicingStatus.activeSceneId === activeScene.id
   );
 
-  const activeSegmentDisplay = (() => {
-    if (!currentSceneEntry) return null;
-    const sc = currentSceneEntry.scene;
-    const sceneCode = `SAHNE ${String(sc.index).padStart(2, "0")}`;
-    const segs = sc.segments;
-    if (!segs || segs.length === 0) {
-      return {
-        code: `${sceneCode} · BÖLÜM 01`,
-        name: sc.title,
-      };
-    }
-    const spans = getSceneSegmentTimings(sc, audioAssets[sc.id], ttsSpeed) || [];
-    const localSec = Math.max(0, currentTime - currentSceneEntry.startSec);
-    const dur = Math.max(0.01, currentSceneEntry.durationSec);
-    let activeIdx = 0;
-    if (spans.length === segs.length) {
-      for (let i = 0; i < spans.length; i++) {
-        const sp = spans[i];
-        const sSec =
-          typeof sp.startSec === "number" ? sp.startSec : sp.startProgress * dur;
-        const eSec =
-          typeof sp.endSec === "number" ? sp.endSec : sp.endProgress * dur;
-        if (localSec >= sSec && localSec <= eSec) {
-          activeIdx = i;
-          break;
-        }
-        if (localSec >= sSec) {
-          activeIdx = i;
-        }
+  const segmentNavState = (() => {
+    if (timeline.length === 0) return null;
+    const flat: {
+      sceneId: string;
+      sceneIndex: number;
+      segmentIndex: number;
+      shortCode: string;
+      fullCode: string;
+      name: string;
+      startSec: number;
+      row: SegmentRowModel;
+    }[] = [];
+
+    for (let entryIdx = 0; entryIdx < timeline.length; entryIdx++) {
+      const entry = timeline[entryIdx];
+      const sc = entry.scene;
+      const sPad = String(sc.index).padStart(2, "0");
+      const rows = buildSegmentRowsForEntry({
+        entry,
+        sceneIndex: entryIdx,
+        asset: audioAssets[sc.id],
+        draftVoiceMode,
+        ttsSpeed,
+        savedSegmentSpans: savedTimingState?.segmentSpansByScene?.[sc.id],
+      });
+      for (const row of rows) {
+        const bPad = String(row.segmentIndex + 1).padStart(2, "0");
+        const seg = sc.segments?.[row.segmentIndex];
+        const cleanText = (row.text || "")
+          .replace(/\[pausa?:[^\]]+\]/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const snippet =
+          cleanText.length > 42
+            ? `${cleanText.slice(0, 39).trim()}…`
+            : cleanText;
+        const segName =
+          seg?.customLabel?.trim() ||
+          seg?.verseRef?.trim() ||
+          seg?.visualPhase?.trim() ||
+          snippet ||
+          row.label ||
+          sc.title;
+        flat.push({
+          sceneId: sc.id,
+          sceneIndex: sc.index,
+          segmentIndex: row.segmentIndex,
+          shortCode: `S${sPad} · B${bPad}`,
+          fullCode: `SAHNE ${sPad} · BÖLÜM ${bPad}`,
+          name: segName,
+          startSec: row.startSec,
+          row,
+        });
       }
     }
-    const activeSeg = segs[activeIdx] ?? segs[0];
-    const cleanText = (activeSeg?.text || "")
-      .replace(/\[pausa?:[^\]]+\]/gi, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    const snippet =
-      cleanText.length > 52 ? `${cleanText.slice(0, 49).trim()}…` : cleanText;
-    const segName =
-      activeSeg?.customLabel?.trim() ||
-      activeSeg?.verseRef?.trim() ||
-      activeSeg?.visualPhase?.trim() ||
-      snippet ||
-      sc.title;
+
+    if (flat.length === 0) return null;
+    let activeIdx = 0;
+    for (let i = 0; i < flat.length; i++) {
+      if (currentTime >= flat[i].startSec - 0.03) {
+        activeIdx = i;
+      }
+    }
     return {
-      code: `${sceneCode} · BÖLÜM ${String(activeIdx + 1).padStart(2, "0")}`,
-      name: segName,
+      prev: activeIdx > 0 ? flat[activeIdx - 1] : null,
+      current: flat[activeIdx],
+      next: activeIdx < flat.length - 1 ? flat[activeIdx + 1] : null,
     };
   })();
 
@@ -938,12 +971,7 @@ export default function App() {
                   <h2 className="text-sm font-sans font-semibold text-[#F3F1EC]">
                     Oynatıcı
                   </h2>
-                  <span className="truncate tabular-nums">
-                    {aspectRatio} ·{" "}
-                    {currentSceneEntry
-                      ? `SAHNE ${String(currentSceneEntry.scene.index).padStart(2, "0")}`
-                      : "Hazır"}
-                  </span>
+                  <span className="truncate tabular-nums">{aspectRatio}</span>
                 </div>
 
                 <div
@@ -967,36 +995,8 @@ export default function App() {
                   />
                 </div>
 
-                {activeSegmentDisplay && (
-                  <div className="w-full max-w-[380px] sm:max-w-[420px] mx-auto rounded-xl border border-[#1E2534] bg-[#0B0E14]/90 px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono font-semibold text-[#D99B26] shrink-0">
-                      {activeSegmentDisplay.code}
-                    </span>
-                    <span className="truncate font-medium text-[#F3F1EC] text-right">
-                      {activeSegmentDisplay.name}
-                    </span>
-                  </div>
-                )}
-
                 {/* Scrubber & Mobile-Friendly Touch Transport */}
                 <div className="rounded-xl border border-[#1E2534] bg-[#0B0E14]/70 p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8] px-0.5">
-                    <span className="truncate font-medium text-[#CBD5E1]">
-                      {currentSceneEntry
-                        ? `SAHNE ${String(currentSceneEntry.scene.index).padStart(2, "0")} · ${currentSceneEntry.scene.title}`
-                        : "SAHNE"}
-                    </span>
-                    <span
-                      className={`font-mono tabular-nums shrink-0 ${
-                        draftVoiceMode ? "text-emerald-400" : "text-[#D99B26]"
-                      }`}
-                    >
-                      {draftVoiceMode
-                        ? "Taslak Ses (Ücretsiz)"
-                        : `${voicedCount}/${scenes.length} sesli`}
-                    </span>
-                  </div>
-
                   <div className="flex items-center gap-2.5 sm:gap-3 min-h-[44px]">
                     <span className="text-xs font-mono text-[#CBD5E1] tabular-nums w-10 sm:w-11 shrink-0">
                       {formatTimecode(currentTime)}
@@ -1034,12 +1034,12 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-1.5 sm:gap-2">
                       <button
                         type="button"
-                        aria-label="Önceki sahne"
-                        onClick={() => goToAdjacentScene(-1)}
+                        aria-label="Önceki bölüm"
+                        onClick={() => goToAdjacentSegment(-1)}
                         disabled={isExportBusy}
                         className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
                       >
@@ -1062,8 +1062,8 @@ export default function App() {
 
                       <button
                         type="button"
-                        aria-label="Sonraki sahne"
-                        onClick={() => goToAdjacentScene(1)}
+                        aria-label="Sonraki bölüm"
+                        onClick={() => goToAdjacentSegment(1)}
                         disabled={isExportBusy}
                         className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#9CA3AF] hover:text-[#F3F1EC] hover:bg-[#1E2534] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
                       >
@@ -1082,12 +1082,12 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Speed & Preview Toggles (9:16 Fixed) */}
-                    <div className="flex flex-wrap items-center gap-2">
+                    {/* Speed (1x/2x), Kontrast & Bölüm No on Single Row */}
+                    <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto">
                       <div
                         role="group"
                         aria-label="Oynatma hızı"
-                        className="inline-flex items-center p-1 rounded-lg border border-[#2A3346] bg-[#131822]"
+                        className="inline-flex items-center p-1 rounded-lg border border-[#2A3346] bg-[#131822] shrink-0"
                       >
                         {PLAYBACK_SPEEDS.map((spd) => (
                           <button
@@ -1095,7 +1095,7 @@ export default function App() {
                             type="button"
                             onClick={() => setPlaybackSpeed(spd)}
                             disabled={isExportBusy}
-                            className={`inline-flex items-center justify-center min-h-[36px] px-2 sm:px-2.5 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 tabular-nums ${
+                            className={`inline-flex items-center justify-center min-h-[36px] px-2.5 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 tabular-nums ${
                               playbackSpeed === spd
                                 ? "bg-[#D99B26] text-[#0B0E14]"
                                 : "text-[#9CA3AF] hover:text-[#F3F1EC]"
@@ -1111,8 +1111,8 @@ export default function App() {
                         role="switch"
                         aria-checked={highContrastPreview}
                         onClick={() => setHighContrastPreview((v) => !v)}
-                        title="Sahne önizleme ekranı için yüksek kontrast filtresini geçici olarak aç/kapat"
-                        className={`inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        title="Sahne önizleme ekranı için kontrast filtresini aç/kapat"
+                        className={`inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                           highContrastPreview
                             ? "border-[#38BDF8]/70 bg-[#38BDF8]/15 text-[#E0F2FE]"
                             : "border-[#2A3346] bg-[#131822] text-[#9CA3AF] hover:text-[#F3F1EC]"
@@ -1123,7 +1123,7 @@ export default function App() {
                             highContrastPreview ? "text-[#38BDF8]" : ""
                           }`}
                         />
-                        <span>Yüksek Kontrast</span>
+                        <span>Kontrast</span>
                         <span
                           aria-hidden="true"
                           className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
@@ -1143,10 +1143,10 @@ export default function App() {
                       <label
                         htmlFor="episode-number-input"
                         title="Alt sağdaki Nun logosunun içine yazılacak bölüm numarası"
-                        className="inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-lg border border-[#2A3346] bg-[#131822] text-xs font-medium text-[#CBD5E1] shrink-0"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-1.5 rounded-lg border border-[#2A3346] bg-[#131822] text-xs font-medium text-[#CBD5E1] shrink-0"
                       >
                         <span className="whitespace-nowrap text-[#94A3B8]">
-                          Bölüm Numarası
+                          Bölüm No
                         </span>
                         <input
                           id="episode-number-input"
@@ -1157,12 +1157,148 @@ export default function App() {
                           onChange={(e) => setEpisodeNumber(e.target.value)}
                           disabled={isExportBusy}
                           placeholder="1"
-                          className="w-16 rounded-md border border-[#334155] bg-[#0B0E14] px-2 py-1 text-center font-mono text-xs font-semibold text-[#F3F1EC] focus:border-[#D99B26] focus:outline-none disabled:opacity-50"
+                          className="w-12 rounded-md border border-[#334155] bg-[#0B0E14] px-1.5 py-1 text-center font-mono text-xs font-semibold text-[#F3F1EC] focus:border-[#D99B26] focus:outline-none disabled:opacity-50"
                         />
                       </label>
                     </div>
                   </div>
                 </div>
+
+                {segmentNavState && (
+                  <>
+                    <div className="rounded-xl border border-[#1E2534] bg-[#0B0E14]/70 p-2 sm:p-2.5 grid grid-cols-3 items-stretch gap-2">
+                      <button
+                        type="button"
+                        disabled={isExportBusy || !segmentNavState.prev}
+                        onClick={() =>
+                          segmentNavState.prev &&
+                          jumpToSegment(
+                            segmentNavState.prev.sceneId,
+                            segmentNavState.prev.segmentIndex,
+                            isPlaying
+                          )
+                        }
+                        title={
+                          segmentNavState.prev
+                            ? `Önceki bölüm: ${segmentNavState.prev.fullCode} · ${segmentNavState.prev.name}`
+                            : "İlk bölüm"
+                        }
+                        className="rounded-lg border border-[#1E2534] bg-[#0B0E14] hover:border-[#D99B26]/55 hover:bg-[#171E2C] disabled:opacity-35 disabled:cursor-not-allowed px-2.5 py-2 flex items-center gap-1.5 text-left transition-colors cursor-pointer min-w-0"
+                      >
+                        <ChevronLeft className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] font-mono text-[#94A3B8] truncate tabular-nums">
+                            {segmentNavState.prev
+                              ? segmentNavState.prev.shortCode
+                              : "Başlangıç"}
+                          </div>
+                          <div className="text-[11px] font-medium text-[#CBD5E1] truncate">
+                            {segmentNavState.prev
+                              ? segmentNavState.prev.name
+                              : "—"}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="rounded-lg border border-[#D99B26]/45 bg-[#0B0E14] px-2.5 py-2 flex flex-col items-center justify-center text-center min-w-0">
+                        <span className="text-[11px] font-mono font-semibold text-[#D99B26] truncate max-w-full tabular-nums">
+                          {segmentNavState.current.fullCode}
+                        </span>
+                        <span className="text-xs font-medium text-[#F3F1EC] truncate max-w-full">
+                          {segmentNavState.current.name}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isExportBusy || !segmentNavState.next}
+                        onClick={() =>
+                          segmentNavState.next &&
+                          jumpToSegment(
+                            segmentNavState.next.sceneId,
+                            segmentNavState.next.segmentIndex,
+                            isPlaying
+                          )
+                        }
+                        title={
+                          segmentNavState.next
+                            ? `Sonraki bölüm: ${segmentNavState.next.fullCode} · ${segmentNavState.next.name}`
+                            : "Son bölüm"
+                        }
+                        className="rounded-lg border border-[#1E2534] bg-[#0B0E14] hover:border-[#D99B26]/55 hover:bg-[#171E2C] disabled:opacity-35 disabled:cursor-not-allowed px-2.5 py-2 flex items-center justify-end gap-1.5 text-right transition-colors cursor-pointer min-w-0"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] font-mono text-[#94A3B8] truncate tabular-nums">
+                            {segmentNavState.next
+                              ? segmentNavState.next.shortCode
+                              : "Bitiş"}
+                          </div>
+                          <div className="text-[11px] font-medium text-[#CBD5E1] truncate">
+                            {segmentNavState.next
+                              ? segmentNavState.next.name
+                              : "—"}
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                      </button>
+                    </div>
+
+                    <SegmentControlCard
+                      row={segmentNavState.current.row}
+                      compact
+                      audioAssets={audioAssets}
+                      sceneVoiceDiagnostics={sceneVoiceDiagnostics}
+                      serverAudioFiles={serverAudioFiles}
+                      serverAudioVoiceByFile={serverAudioVoiceByFile}
+                      serverVideoFiles={serverVideoFiles}
+                      serverVoiceId={apiKeyStatus.serverVoiceId}
+                      globalVoice={voice}
+                      voicingStatus={voicingStatus}
+                      draftVoiceMode={draftVoiceMode}
+                      isExportingWebm={isExportBusy}
+                      exportProgress={exportProgress}
+                      activeExportTarget={activeExportTarget}
+                      isVoiceAndModelReady={isVoiceAndModelReady}
+                      ttsSpeed={ttsSpeed}
+                      playingPreviewId={playingPreviewId}
+                      toggleAudioPreview={toggleAudioPreview}
+                      updateSceneNarration={updateSceneNarration}
+                      updateSegmentNarration={updateSegmentNarration}
+                      insertSegmentAfter={insertSegmentAfter}
+                      deleteSegment={deleteSegment}
+                      undoDeleteSegment={undoDeleteSegment}
+                      deletedSegmentsCount={deletedSegmentsCount}
+                      updateSegmentSpeed={updateSegmentSpeed}
+                      revoiceSingleSegment={revoiceSingleSegment}
+                      refreshMediaInventoryForSegment={
+                        refreshMediaInventoryForSegment
+                      }
+                      applyBrowserWorkspaceToServer={
+                        applyBrowserWorkspaceToServer
+                      }
+                      exportVideoWebm={exportVideoWebm}
+                      cancelWebmExport={cancelWebmExport}
+                      onOpenVideoModal={setPlayerVideoModalState}
+                      onBeforeEditStart={() => {
+                        if (isPlaying) {
+                          togglePlay();
+                        }
+                      }}
+                      onSegmentInserted={(sceneId, insertedIdx) => {
+                        jumpToSegment(sceneId, insertedIdx, false);
+                      }}
+                      onSegmentDeleted={(sceneId, deletedIdx, remainingCount) => {
+                        setTimeout(() => {
+                          jumpToSegment(
+                            sceneId,
+                            Math.max(0, Math.min(deletedIdx, remainingCount - 1)),
+                            false
+                          );
+                        }, 0);
+                      }}
+                    />
+                  </>
+                )}
               </section>
             </div>
 
@@ -1640,7 +1776,7 @@ export default function App() {
                         }}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-400/50 bg-[#0B0E14] text-[11px] font-medium text-[#FDE68A] hover:border-amber-300 transition-colors cursor-pointer"
                       >
-                        <span>Ses ve Video Düzenleme Paneline Git</span>
+                        <span>Panele Git</span>
                       </button>
                     </div>
                   </div>
@@ -1662,6 +1798,19 @@ export default function App() {
                       item.hasVoice,
                       item.fromCache
                     );
+
+                    const hasServerSceneVideo = serverVideoFiles.some((fname) => {
+                      const slot = parseVideoSlotFromFilename(fname);
+                      return (
+                        slot !== null &&
+                        slot.kind === "scene" &&
+                        slot.sceneIndex === item.scene.index
+                      );
+                    });
+                    const hasServerSceneAudio = serverAudioFiles.some((fname) => {
+                      const slot = parseAudioSlotFromFilename(fname);
+                      return slot !== null && slot.sceneIndex === item.scene.index;
+                    });
 
                     return (
                       <div
@@ -1783,6 +1932,13 @@ export default function App() {
                               >
                                 <Film className="w-3.5 h-3.5 text-[#D99B26]" />
                                 <span>Video Yap</span>
+                                {hasServerSceneVideo && (
+                                  <Check
+                                    className="w-3.5 h-3.5 text-emerald-400 shrink-0"
+                                    strokeWidth={2.75}
+                                    aria-label="Sunucuda video mevcut"
+                                  />
+                                )}
                               </button>
                             )}
 
@@ -1832,6 +1988,13 @@ export default function App() {
                                   ? "Üretiliyor"
                                   : "Sahneyi ElevenLabs ile seslendir"}
                               </span>
+                              {!isCurrentlyVoicing && hasServerSceneAudio && (
+                                <Check
+                                  className="w-3.5 h-3.5 text-emerald-400 shrink-0"
+                                  strokeWidth={2.75}
+                                  aria-label="Sunucuda ses mevcut"
+                                />
+                              )}
                             </button>
                           </div>
                           {showSceneTimingReminder && (
@@ -1884,6 +2047,12 @@ export default function App() {
           applyBrowserWorkspaceToServer={applyBrowserWorkspaceToServer}
           exportVideoWebm={exportVideoWebm}
           cancelWebmExport={cancelWebmExport}
+          savedSegmentSpansByScene={savedTimingState?.segmentSpansByScene}
+        />
+
+        <ServerVideoPreviewModal
+          modal={playerVideoModalState}
+          onClose={() => setPlayerVideoModalState(null)}
         />
 
         {/* Section 2: Mathematical Proof Summary */}
@@ -2709,7 +2878,7 @@ export default function App() {
                   );
                   setPendingOverwriteScene(null);
                   setEditPanelReminderNotice(
-                    `SAHNE ${sIdx} için mevcut ElevenLabs sesleri korundu. Eksik olan veya yalnızca güncellemek istediğiniz sesler için aşağıdaki Ses ve Video Düzenleme Paneli'ni kullanabilirsiniz.`
+                    `SAHNE ${sIdx} için mevcut ElevenLabs sesleri korundu. Eksik olan veya yalnızca güncellemek istediğiniz sesler için aşağıdaki Panel'i kullanabilirsiniz.`
                   );
                 }}
                 className="px-4 py-2 rounded-lg border border-[#334155] bg-[#131822] text-xs font-medium text-[#CBD5E1] hover:text-white hover:border-[#475569] cursor-pointer"

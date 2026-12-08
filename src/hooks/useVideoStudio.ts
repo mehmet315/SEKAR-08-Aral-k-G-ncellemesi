@@ -82,8 +82,8 @@ import {
 } from "../utils/backgroundDepth";
 
 export type VideoAspectRatio = "9:16";
-export type PlaybackSpeed = 0.5 | 1 | 1.5 | 2;
-export const PLAYBACK_SPEEDS: PlaybackSpeed[] = [0.5, 1, 1.5, 2];
+export type PlaybackSpeed = 1 | 2;
+export const PLAYBACK_SPEEDS: PlaybackSpeed[] = [1, 2];
 export type Mp4ConvertStage = "audio" | "upload" | "transcode" | "download";
 
 export type VideoExportTarget =
@@ -5062,6 +5062,138 @@ export function useVideoStudio() {
     ]
   );
 
+  const getFlatSegmentTimeline = useCallback(() => {
+    const { live } = getLiveTimeline();
+    const flat: {
+      scene: VideoScene;
+      sceneIndex: number;
+      segmentIndex: number;
+      startSec: number;
+      endSec: number;
+    }[] = [];
+
+    live.forEach((entry, sIdx) => {
+      const segs = entry.scene.segments;
+      if (!segs || segs.length === 0) {
+        flat.push({
+          scene: entry.scene,
+          sceneIndex: sIdx,
+          segmentIndex: 0,
+          startSec: entry.startSec,
+          endSec: entry.endSec,
+        });
+        return;
+      }
+      const spans =
+        getSceneSegmentTimings(
+          entry.scene,
+          audioAssetsRef.current[entry.scene.id],
+          ttsSpeedRef.current,
+          timingOffsetsRef.current.segmentSpansByScene[entry.scene.id]
+        ) || [];
+      for (let i = 0; i < segs.length; i++) {
+        const sp = spans[i];
+        const localStart = sp
+          ? typeof sp.startSec === "number"
+            ? sp.startSec
+            : sp.startProgress * entry.durationSec
+          : (i / segs.length) * entry.durationSec;
+        const localEnd = sp
+          ? typeof sp.endSec === "number"
+            ? sp.endSec
+            : sp.endProgress * entry.durationSec
+          : ((i + 1) / segs.length) * entry.durationSec;
+        flat.push({
+          scene: entry.scene,
+          sceneIndex: sIdx,
+          segmentIndex: i,
+          startSec: entry.startSec + localStart,
+          endSec: entry.startSec + localEnd,
+        });
+      }
+    });
+
+    return { live, flat };
+  }, [getLiveTimeline]);
+
+  const jumpToSegment = useCallback(
+    (sceneId: string, segmentIndex: number, autoPlay = true) => {
+      if (isExportingRef.current || isConvertingMp4Ref.current) return;
+      pausePlayback();
+      if (autoPlay) unlockAudioContext("playback");
+      const { live, flat } = getFlatSegmentTimeline();
+      const target =
+        flat.find(
+          (item) =>
+            item.scene.id === sceneId && item.segmentIndex === segmentIndex
+        ) || flat.find((item) => item.scene.id === sceneId);
+      if (!target) return;
+
+      const startSec = target.startSec;
+      currentTimeRef.current = startSec;
+      lastSelfDrawnTimeRef.current = startSec;
+      setCurrentTime(startSec);
+      syncBackgroundVideoPlayback(autoPlay, startSec);
+      drawFrameAt(startSec);
+      if (!autoPlay) return;
+
+      if (draftVoiceModeRef.current) {
+        const sceneEntry = live[target.sceneIndex];
+        const localOffset = Math.max(
+          0,
+          startSec - (sceneEntry ? sceneEntry.startSec : 0)
+        );
+        startDraftPlaybackFromScene(target.sceneIndex, localOffset);
+        return;
+      }
+
+      const ctx = ensureAudioContext();
+      const targetScene = scenesRef.current.find((s) => s.id === sceneId);
+      const alreadyLoaded = Boolean(
+        targetScene?.audioCleared || audioAssetsRef.current[sceneId]
+      );
+      if (alreadyLoaded && ctx.state === "running") {
+        startPlaybackFrom(startSec, false);
+        return;
+      }
+
+      const epoch = playEpochRef.current + 1;
+      playEpochRef.current = epoch;
+      void (async () => {
+        await Promise.all([
+          awaitAudioContextReady(ctx, 120),
+          alreadyLoaded
+            ? Promise.resolve(audioAssetsRef.current[sceneId] ?? null)
+            : ensureSceneAudioLoadedRef.current?.(sceneId),
+        ]);
+        if (playEpochRef.current !== epoch || isExportingRef.current) return;
+        const { flat: freshFlat } = getFlatSegmentTimeline();
+        const freshTarget =
+          freshFlat.find(
+            (item) =>
+              item.scene.id === sceneId && item.segmentIndex === segmentIndex
+          ) || target;
+        const freshStart = freshTarget.startSec;
+        currentTimeRef.current = freshStart;
+        lastSelfDrawnTimeRef.current = freshStart;
+        setCurrentTime(freshStart);
+        drawFrameAt(freshStart);
+        startPlaybackFrom(freshStart, false);
+      })();
+    },
+    [
+      pausePlayback,
+      unlockAudioContext,
+      getFlatSegmentTimeline,
+      syncBackgroundVideoPlayback,
+      drawFrameAt,
+      startDraftPlaybackFromScene,
+      ensureAudioContext,
+      awaitAudioContextReady,
+      startPlaybackFrom,
+    ]
+  );
+
   const goToAdjacentScene = useCallback(
     (delta: -1 | 1) => {
       if (isExportingRef.current || isConvertingMp4Ref.current) return;
@@ -5072,6 +5204,25 @@ export function useVideoStudio() {
       jumpToScene(live[targetIdx].scene.id, isPlayingRef.current);
     },
     [getLiveTimeline, findSceneAtTimeLive, jumpToScene]
+  );
+
+  const goToAdjacentSegment = useCallback(
+    (delta: -1 | 1) => {
+      if (isExportingRef.current || isConvertingMp4Ref.current) return;
+      const { flat } = getFlatSegmentTimeline();
+      if (flat.length === 0) return;
+      const t = currentTimeRef.current;
+      let activeIdx = 0;
+      for (let i = 0; i < flat.length; i++) {
+        if (t >= flat[i].startSec - 0.03) {
+          activeIdx = i;
+        }
+      }
+      const targetIdx = Math.max(0, Math.min(flat.length - 1, activeIdx + delta));
+      const target = flat[targetIdx];
+      jumpToSegment(target.scene.id, target.segmentIndex, isPlayingRef.current);
+    },
+    [getFlatSegmentTimeline, jumpToSegment]
   );
 
   const refreshApiStatus = useCallback(async (manual = false) => {
@@ -12531,8 +12682,11 @@ export function useVideoStudio() {
                 ? targetEntry.startSec +
                   nextSpan.startProgress * targetEntry.durationSec
                 : targetEntry.endSec;
+              const segPauseAfter =
+                targetEntry.scene.segments?.[targetSegmentIndex]?.pauseAfterSec ?? 0;
+              const tailSec = Math.max(0.15, segPauseAfter);
               const segEnd = nextSpan
-                ? Math.min(nextSegStart, Math.max(segStart + 0.35, rawSegEnd + 0.15))
+                ? Math.min(nextSegStart, Math.max(segStart + 0.35, rawSegEnd + tailSec))
                 : targetEntry.endSec;
               rangeStartSec = Math.max(0, segStart);
               rangeEndSec = Math.min(
@@ -13072,7 +13226,9 @@ export function useVideoStudio() {
     endScrub,
     seekTo,
     jumpToScene,
+    jumpToSegment,
     goToAdjacentScene,
+    goToAdjacentSegment,
     toggleAudioPreview,
     stopAudioPreview,
     voiceAllScenes,
